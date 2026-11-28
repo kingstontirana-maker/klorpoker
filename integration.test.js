@@ -359,6 +359,15 @@ test('hierarchy, credit gating, rebuy, server timeout and persisted escrow', asy
      const bad=(await call('maintenance/status',center)).data.money;assert.equal(bad.ok,false);assert.equal(bad.mismatch.difference,0.01);assert.ok((await call('alerts',center,{})).data.alerts.some(a=>/Money check/.test(a.text)));
      currentDb().users.find(x=>x.id==='3').balance-=1;assert.equal(checkMoney(),false,'it stays flagged until the centre has looked');
      assert.equal((await call('money/accept',await signIn(3),{})).status,403);assert.equal((await call('money/accept',center,{})).data.money.ok,true);assert.equal(checkMoney(),true);}
+    // The rake wallet: only the member directly above takes it, and it becomes that member's credit.
+    {const db=currentDb(),admin=db.users.find(x=>x.id==='1'),center=db.users.find(x=>x.id==='0'),agent=db.users.find(x=>x.id==='2');const C=await signIn(0),ag=await signIn(2);
+     admin.rakeWallet=(admin.rakeWallet||0)+500;agent.rakeWallet=(agent.rakeWallet||0)+300;await call('money/accept',C,{});const centerBefore=center.balance,adminBefore=admin.balance;
+     assert.equal((await call('rake/collect',ag,{userId:'1'})).status,403,'an agent cannot take it');assert.equal((await call('rake/collect',C,{userId:'2'})).status,403,'only the member directly above');
+     const rep=(await call('rake/report',C)).data.rakeWallet;assert.equal(rep.team.find(x=>x.id==='1').wallet,admin.rakeWallet/100);
+     const mine=(await call('rake/report',ag)).data.rakeWallet;assert.equal(mine.wallet,agent.rakeWallet/100);assert.equal(mine.canBeCollectedBy,'test1');
+     assert.equal((await call('rake/collect',C,{userId:'1',amount:2})).data.amount,2);assert.equal(center.balance,centerBefore+200);assert.equal(admin.balance,adminBefore,'the credit of the admin does not change');
+     assert.equal((await call('rake/collect',C,{userId:'1',amount:999})).status,400);const all=admin.rakeWallet;await call('rake/collect',C,{userId:'1'});assert.equal(admin.rakeWallet,0);assert.equal(center.balance,centerBefore+200+all);
+     assert.ok(db.ledger.some(x=>x.type==='RAKE_COLLECT'&&x.from==='1'&&x.to==='0'));assert.equal(checkMoney(),true,'money is conserved');}
     // Stopping: running hands may finish, no new hands, no new seats, and the state is saved.
     {await shutdown(1500);const before=[...runtime.values()].map(x=>x.hand);for(const x of runtime.values()){for(const s of x.seats)if(s)s.lastSeen=Date.now();x.lastActionAt=0;tickTable(x);}assert.deepEqual([...runtime.values()].map(x=>x.hand),before,'no new hand is dealt');assert.equal((await call('table/1/sit',await signIn(3),{position:5,buyin:20})).status,503);}
     // What is stored is exactly what the game has in memory, after the whole session.

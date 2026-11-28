@@ -19,7 +19,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
  const GROUPS=[
   {id:'home',label:'Dashboard',icon:'overview',pages:[['overview','Dashboard']]},
   {id:'people',label:'Users',icon:'users',pages:[['users','All users'],['accounts','Create & credit']]},
-  {id:'money',label:'Reports',icon:'revenue',pages:[['summary','Report'],['history','Credit movements']]},
+  {id:'money',label:'Reports',icon:'revenue',pages:[['summary','Report'],['rake','Rake wallets'],['history','Credit movements']]},
   {id:'play',label:'Tables',icon:'table',pages:[['tables','Tables'],['inspect','Live'],['hands','Hand history']]},
   {id:'pay',label:'Payments',icon:'crypto',pages:[['crypto','Crypto payments']]},
   {id:'safe',label:'Security',icon:'shield',pages:[['security','Fair play'],['moderation','Chat reports'],['activity','Activity log']]},

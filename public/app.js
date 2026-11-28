@@ -306,11 +306,23 @@ function renderRakeReport(r){lastRake=r;const bots=botRakeOn()&&r.botTotal!=null
   const html=([label,value,note,icon])=>`<article class="statCard"><div><span>${label}</span><i>${statIcon(icon)}</i></div><strong>${value}</strong><small>${note}</small></article>`;
   $('#rakeStats').innerHTML=cards.map(html).join('');
   let overview=$('#overviewRake');if(!overview){overview=document.createElement('div');overview.id='overviewRake';$('#panelStats').append(overview);}overview.outerHTML=html(['Network rake',fmt(r.total),'See the Rake section','％']).replace('<article ','<article id="overviewRake" ');
-  $('#rakePolicy').textContent=`Rake ${r.percent}% of the pot, no cap per hand · No flop, no drop. The network's part is calculated from contributions to each pot. Rake is credited to the Center.`;
+  $('#rakePolicy').textContent=`Rake ${r.percent}% of the pot, no cap per hand · No flop, no drop. The network's part is calculated from contributions to each pot and goes to each member's rake wallet; the rest goes to the Center.`;
   $('#rakeLegacy').hidden=!r.legacyTotal;$('#rakeLegacy').textContent=`${fmt(r.legacyTotal)} are older entries without a network split; they are only included in the Center's total.`;
   $('#rakeRows').innerHTML=r.rows.map(x=>`<tr><td>${new Date(x.time).toLocaleString('en-GB',{timeZone:'Europe/Berlin'})}</td><td>${safe(profile.tables.find(t=>t.id===x.tableId)?.name||'Table #'+x.tableId)}</td><td>${x.hand??'—'}</td><td class="number balanceCell">${fmt(x.amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="emptyState">No rake recorded for your network yet.</td></tr>';
   $('#rakeStatus').textContent='Updated: '+new Date(r.serverNow||Date.now()).toLocaleTimeString('en-GB');
+  renderRakeWallet(r.rakeWallet);
 }
+// The rake wallet: my earned rake (kept apart from credit, taken only by the member above me), and the
+// wallets of the members directly under me, which only I can take.
+function renderRakeWallet(w){const box=$('#rakeWalletBox');if(!box)return;if(!w){box.hidden=true;return;}box.hidden=false;const role=profile.user.role,mine=role!=='CENTER';
+ box.innerHTML='<div class="sectionHead"><div><h2>Rake wallet</h2><p class="muted">'+(mine?'Your part of the rake stays here, apart from your credit. Only '+safe(w.canBeCollectedBy||'the member above you')+' can take it: they pay you for it and it becomes their credit.':'The rake wallets of your administrators. When you take one, the amount becomes your credit.')+'</p></div></div>'
+  +(mine?'<div class="statsGrid"><article class="statCard"><div><span>In your rake wallet</span><i>'+statIcon('％')+'</i></div><strong>'+fmt(w.wallet)+'</strong><small>waiting to be taken</small></article><article class="statCard"><div><span>Your rake earned</span><i>'+statIcon('◷')+'</i></div><strong>'+fmt(w.earned)+'</strong><small>today '+fmt(w.earnedToday)+'</small></article></div>':'')
+  +(w.team.length?'<h3>'+(role==='CENTER'?'Administrators':role==='ADMIN'?'Your managers':'Your agents')+'</h3><div class="tableScroll"><table class="dataTable"><thead><tr><th>Member</th><th class="number">Share</th><th class="number">Earned today</th><th class="number">Earned in all</th><th class="number">Rake wallet</th><th></th></tr></thead><tbody>'
+   +w.team.map(x=>'<tr><td><b>'+safe(x.username)+'</b></td><td class="number">'+(x.share??0)+'%</td><td class="number">'+fmt(x.earnedToday)+'</td><td class="number">'+fmt(x.earned)+'</td><td class="number balanceCell">'+fmt(x.wallet)+'</td><td>'+(x.wallet>0?'<button type="button" class="small" data-rake-collect="'+safe(x.id)+'" data-name="'+safe(x.username)+'" data-amount="'+x.wallet+'">Take</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'')
+  +(w.collected.length?'<h3>Rake taken</h3><div class="tableScroll"><table class="dataTable"><thead><tr><th>Date / Time</th><th>From</th><th>To</th><th class="number">Amount</th></tr></thead><tbody>'+w.collected.map(x=>'<tr><td>'+new Date(x.time).toLocaleString('en-GB',{timeZone:'Europe/Tirane'})+'</td><td>'+safe(x.from)+'</td><td>'+safe(x.to)+'</td><td class="number">'+fmt(x.amount)+'</td></tr>').join('')+'</tbody></table></div>':'');}
+$('#rakeWalletBox')?.addEventListener('click',async e=>{const b=e.target.closest('[data-rake-collect]');if(!b||b.disabled)return;const all=Number(b.dataset.amount);
+ const v=prompt('Take the rake wallet of '+b.dataset.name+'.\nYou pay them for it; the amount becomes your credit.\n\nAmount (€):',all.toFixed(2));if(v===null)return;const n=Number(String(v).replace(',','.'));if(!(n>0)||n>all){toast('Enter an amount from 0.01 to '+all.toFixed(2));return;}
+ b.disabled=true;try{const r=await api('rake/collect',{userId:b.dataset.rakeCollect,amount:n});toast('Taken '+fmt(r.amount)+' from '+b.dataset.name+' · your credit '+fmt(r.balance));await loadRakeReport();await refreshProfile();}catch(err){toast(err.message);}finally{b.disabled=false;}});
 $('#refreshRake').onclick=loadRakeReport;
 function stopRakeStream(){clearTimeout(rakeRetry);rakeRetry=null;rakeStream?.abort();rakeStream=null;}
 async function startRakeStream(){
@@ -717,7 +729,7 @@ userDrop.addEventListener('click',async e=>{const b=e.target.closest('[data-um]'
  else if(k==='crypto'){$('#dashboard').hidden=false;openPanel('crypto');}});
 $('#pwClose').onclick=()=>$('#pwDialog').close();$('#txClose').onclick=()=>$('#txDialog').close();
 $('#pwForm').onsubmit=async e=>{e.preventDefault();if($('#pwNew').value!==$('#pwNew2').value)return toast('The new passwords do not match');try{await api('password',{current:$('#pwCur').value,next:$('#pwNew').value});$('#pwDialog').close();toast('Password changed. Your other sessions were closed.');}catch(err){toast(err.message);}};
-const txNames={TRANSFER:'Credit transfer',BUY_IN:'Table buy-in',REBUY:'Table top-up',CASH_OUT:'Left a table',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW:'Withdrawal paid',CRYPTO_WITHDRAW_REFUND:'Withdrawal rejected · refunded',REGISTER:'Account created'};
+const txNames={TRANSFER:'Credit transfer',BUY_IN:'Table buy-in',REBUY:'Table top-up',CASH_OUT:'Left a table',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW:'Withdrawal paid',CRYPTO_WITHDRAW_REFUND:'Withdrawal rejected · refunded',REGISTER:'Account created',RAKE_COLLECT:'Rake wallet taken'};
 async function openTransactions(){$('#txRows').innerHTML='<p class="muted">Loading…</p>';$('#txDialog').showModal();
  try{const rows=(await api('ledger')).filter(x=>txNames[x.type]),me=profile.user.id;
   $('#txRows').innerHTML=rows.length?rows.map(x=>{const inflow=x.to===me&&x.type!=='CRYPTO_WITHDRAW_HOLD',sign=x.type==='REGISTER'?'':inflow?'+':'−';

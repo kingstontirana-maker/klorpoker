@@ -126,10 +126,11 @@ export function createCenter({db,store,runtime,online=()=>false,cenbValue=()=>({
   let chips=0,botChips=0,pots=0;for(const t of runtime.values()){for(const s of t.seats)if(s){if(s.isBot)botChips+=s.stack;else chips+=s.stack;}if(LIVE.includes(t.phase))pots+=t.pot;}
   const cenb=cenbValue(),pending=(db.crypto?.withdrawals||[]).filter(w=>['pending','approved','verifying'].includes(w.status));
   const nowMoney={center:eur(role('CENTER')),admins:eur(role('ADMIN')),managers:eur(role('MANAGER')),agents:eur(role('AGENT')),players:eur(role('USER')),onTables:eur(chips),pots:eur(pots),
-   cenb:{wallet:eur(cenb.wallet),rake:eur(cenb.rake),bots:eur(cenb.bots+botChips)},held:eur(held()),created:eur(creditCreated(db))};
+   cenb:{wallet:eur(cenb.wallet),rake:eur(cenb.rake),bots:eur(cenb.bots+botChips)},held:eur(held()),created:eur(creditCreated(db)),
+   rakeWallets:eur(db.users.filter(u=>!u.isBot).reduce((n,u)=>n+(u.rakeWallet||0),0))};
   // The centre does not hold money: it creates credit. Its own balance is only a technical number, so
   // the total is the credit in circulation: everything outside the centre.
-  nowMoney.total=Math.round((nowMoney.admins+nowMoney.managers+nowMoney.agents+nowMoney.players+nowMoney.onTables+nowMoney.pots+nowMoney.cenb.wallet+nowMoney.cenb.rake+nowMoney.cenb.bots+nowMoney.held)*100)/100;
+  nowMoney.total=Math.round((nowMoney.rakeWallets+nowMoney.admins+nowMoney.managers+nowMoney.agents+nowMoney.players+nowMoney.onTables+nowMoney.pots+nowMoney.cenb.wallet+nowMoney.cenb.rake+nowMoney.cenb.bots+nowMoney.held)*100)/100;
   const out=v=>({rake:eur(v.rake),shares:eur(v.shares),byRole:{ADMIN:eur(v.ADMIN),MANAGER:eur(v.MANAGER),AGENT:eur(v.AGENT)},center:eur(v.center),bots:eur(v.bots),rakeHands:v.rakeHands,
    minted:eur(v.minted),toNetwork:eur(v.toNetwork),fromNetwork:eur(v.fromNetwork),toCenb:eur(v.toCenb),fromCenb:eur(v.fromCenb),deposits:eur(v.deposits),depositCount:v.depositCount,withdrawals:eur(v.withdrawals),withdrawalCount:v.withdrawalCount,cashouts:eur(v.cashouts),
    created:eur(v.toNetwork+v.deposits+v.toCenb),returned:eur(v.fromNetwork+v.withdrawals+v.fromCenb),net:eur(v.toNetwork+v.deposits+v.toCenb-v.fromNetwork-v.withdrawals-v.fromCenb-v.center),
