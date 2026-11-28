@@ -325,13 +325,16 @@ $('#rakeWalletBox')?.addEventListener('click',async e=>{const b=e.target.closest
  b.disabled=true;try{const r=await api('rake/collect',{userId:b.dataset.rakeCollect,amount:n});toast('Taken '+fmt(r.amount)+' from '+b.dataset.name+' · your credit '+fmt(r.balance));await loadRakeReport();await refreshProfile();}catch(err){toast(err.message);}finally{b.disabled=false;}});
 $('#refreshRake').onclick=loadRakeReport;
 // ---- Results: won / lost for any dates, for one account and everyone under it ----
+// During a redeploy the page can come from the new version and this script from the old one (or the
+// reverse): if the page is older than this script, it is loaded again once.
+if(!document.querySelector('[data-page="results"]')){try{if(!sessionStorage.getItem('pageReloaded')){sessionStorage.setItem('pageReloaded','1');location.reload();}}catch{}}else{try{sessionStorage.removeItem('pageReloaded');}catch{}}
 const resState={preset:'today',from:'',to:'',userId:'',q:''};let resSeq=0;
 const roleWord=r=>({ADMIN:'Admin',MANAGER:'Manager',AGENT:'Agent',USER:'Player',CENTER:'Center'})[r]||r;
 const resSigned=v=>'<span class="'+(v>0?'resUp':v<0?'resDown':'')+'">'+(v>0?'+':v<0?'−':'')+fmt(Math.abs(v))+'</span>';
 async function loadResults(){const seq=++resSeq;$('#resStatus').textContent='Loading…';
  try{const body={userId:resState.userId||undefined,q:resState.q||undefined,...(resState.preset?{preset:resState.preset}:{from:resState.from,to:resState.to})};const r=await api('results',body);if(seq!==resSeq)return;renderResults(r);}
  catch(err){if(seq===resSeq)$('#resStatus').textContent=err.message;}}
-function renderResults(r){$('#resFrom').value=r.from;$('#resTo').value=r.to;document.querySelectorAll('#resPresets [data-res]').forEach(b=>b.classList.toggle('on',b.dataset.res===resState.preset));
+function renderResults(r){if(!$('#resRows'))return;$('#resFrom').value=r.from;$('#resTo').value=r.to;document.querySelectorAll('#resPresets [data-res]').forEach(b=>b.classList.toggle('on',b.dataset.res===resState.preset));
  $('#resPath').innerHTML=r.path.map((x,i)=>(i?'<span class="resSep">›</span>':'')+'<button type="button" class="linkBtn" data-res-open="'+safe(x.id)+'">'+safe(x.username)+' <small>'+roleWord(x.role)+'</small></button>').join('');
  const x=r.root,player=x.role==='USER',when=r.from===r.to?r.from:r.from+' – '+r.to;
  const card=(label,value,note)=>'<article class="statCard"><div><span>'+label+'</span></div><strong>'+value+'</strong><small>'+note+'</small></article>';
@@ -343,10 +346,10 @@ function renderResults(r){$('#resFrom').value=r.from;$('#resTo').value=r.to;docu
  $('#resDays').innerHTML=r.daily.map(d=>'<tr><td>'+d.day+'</td><td class="number">'+d.players+'</td><td class="number">'+d.hands+'</td><td class="number">'+resSigned(d.result)+'</td></tr>').join('')||'<tr><td colspan="4" class="emptyState">No hands in this period.</td></tr>';
  $('#resStatus').textContent='';}
 function resRow(c){return '<tr class="clickRow" data-res-open="'+safe(c.id)+'"><td><b>'+safe(c.username)+'</b> <small class="muted">'+roleWord(c.role)+(c.parent?' · under '+safe(c.parent):'')+'</small></td><td class="number">'+(c.role==='USER'?'':c.active+' / '+c.players)+'</td><td class="number">'+(c.hands||'—')+'</td><td class="number">'+(c.role==='USER'?'':resSigned(c.won))+'</td><td class="number">'+(c.role==='USER'?'':resSigned(c.lost))+'</td><td class="number"><b>'+(c.hands?resSigned(c.result):'—')+'</b></td></tr>';}
-$('[data-page="results"]').addEventListener('click',e=>{const o=e.target.closest('[data-res-open]');if(o){resState.userId=o.dataset.resOpen;resState.q='';$('#resSearch').value='';loadResults();return;}
+$('[data-page="results"]')?.addEventListener('click',e=>{const o=e.target.closest('[data-res-open]');if(o){resState.userId=o.dataset.resOpen;resState.q='';$('#resSearch').value='';loadResults();return;}
  const p=e.target.closest('[data-res]');if(p){resState.preset=p.dataset.res;loadResults();}});
-for(const id of ['#resFrom','#resTo'])$(id).addEventListener('change',()=>{resState.preset='';resState.from=$('#resFrom').value;resState.to=$('#resTo').value;loadResults();});
-{let t=null;$('#resSearch').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{resState.q=$('#resSearch').value.trim();loadResults();},300);});}
+for(const id of ['#resFrom','#resTo'])$(id)?.addEventListener('change',()=>{resState.preset='';resState.from=$('#resFrom').value;resState.to=$('#resTo').value;loadResults();});
+{let t=null;$('#resSearch')?.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{resState.q=$('#resSearch').value.trim();loadResults();},300);});}
 function stopRakeStream(){clearTimeout(rakeRetry);rakeRetry=null;rakeStream?.abort();rakeStream=null;}
 async function startRakeStream(){
  if(rakeStream||!token||!profile||profile.user.role==='USER')return;

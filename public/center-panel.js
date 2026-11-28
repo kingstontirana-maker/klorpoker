@@ -43,8 +43,10 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
 
  // ---- Pages made here ----
  function ensurePages(){
+  // The centre's dashboard boxes follow whoever is signed in now (another account may have used this page before).
+  const home=$('#homeKpis');if(staff()&&home){$('.homeChart')?.remove();home.remove();}
+  if(!staff()&&!$('#homeKpis'))$('[data-page="overview"]').insertAdjacentHTML('afterbegin','<div id="homeKpis" class="homeKpis"></div><article class="surface homeChart"><div class="sectionHead"><div><h2>Last 14 days</h2><p class="muted">What the centre kept each day, after the network\'s shares.</p></div><button type="button" class="ghostButton" data-panel="summary">Open the report →</button></div><div id="homeChart" class="cbars"></div></article>');
   if($('[data-page="users"]'))return;
-  if(!staff())$('[data-page="overview"]').insertAdjacentHTML('afterbegin','<div id="homeKpis" class="homeKpis"></div><article class="surface homeChart"><div class="sectionHead"><div><h2>Last 14 days</h2><p class="muted">What the centre kept each day, after the network\'s shares.</p></div><button type="button" class="ghostButton" data-panel="summary">Open the report →</button></div><div id="homeChart" class="cbars"></div></article>');
   $('[data-page="overview"]').insertAdjacentHTML('afterend',`
 <section class="panelPage" data-page="users" hidden>
  <div id="uCounts" class="uCounts"></div>
@@ -72,7 +74,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
  // ---- Dashboard ----
  async function loadHome(){
   try{const [t,w]=await Promise.all([api('center/report',{preset:'today'}),api('center/report',{from:new Date(Date.now()-13*864e5).toLocaleDateString('en-CA',{timeZone:'Europe/Tirane'}),to:new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Tirane'})})]);
-   const c=t.current,b=t.before,dir=dirCache;
+   if(!$('#homeKpis'))return;const c=t.current,b=t.before,dir=dirCache;
    $('#homeKpis').innerHTML=[
     kpi('Centre kept today',fmt(c.center),delta(c.center,b.center)+'<small>yesterday '+fmt(b.center)+'</small>','hero'),
     kpi('Rake from players',fmt(c.rake),delta(c.rake,b.rake)+'<small>'+fmt(c.shares)+' to the network</small>'),
