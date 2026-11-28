@@ -105,9 +105,13 @@ function stateFor(u){return {user:{id:u.id,username:u.username,role:u.role,paren
 // from its credit. Only the member directly above takes it (the centre for an administrator): the
 // amount becomes that member's credit (it paid its subordinate for the rake in cash).
 const tiraneDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Tirane',year:'numeric',month:'2-digit',day:'2-digit'});
-function rakeWalletInfo(u){const ledger=withOldRake().ledger,today=tiraneDay.format(Date.now()),earned=new Map(),earnedToday=new Map(),collected=[];
- for(const x of ledger){if(x.type==='RAKE')for(const s of x.shares||[]){earned.set(s.userId,(earned.get(s.userId)||0)+s.amount);if(tiraneDay.format(x.time)===today)earnedToday.set(s.userId,(earnedToday.get(s.userId)||0)+s.amount);}
-  else if(x.type==='RAKE_COLLECT'&&(x.from===u.id||x.to===u.id))collected.push(x);}
+// What each member earned (in all and today) is summed once and then kept up to date with the new
+// ledger entries only: the rake report is sent after every hand, so it must not read the whole history.
+const earnedCache={day:'',seen:0,all:new Map(),today:new Map(),collects:[]};
+function earnedNow(){const today=tiraneDay.format(Date.now());const add=x=>{if(x.type==='RAKE')for(const s of x.shares||[]){earnedCache.all.set(s.userId,(earnedCache.all.get(s.userId)||0)+s.amount);if(tiraneDay.format(x.time)===today)earnedCache.today.set(s.userId,(earnedCache.today.get(s.userId)||0)+s.amount);}else if(x.type==='RAKE_COLLECT')earnedCache.collects.push(x);};
+ if(earnedCache.day!==today||earnedCache.seen>db.ledger.length){Object.assign(earnedCache,{day:today,all:new Map(),today:new Map(),collects:[]});for(const x of store.olderLedgerOf?store.olderLedgerOf(['RAKE','RAKE_COLLECT']):withOldRake().ledger.slice(0,-db.ledger.length||undefined))add(x);earnedCache.seen=0;}
+ for(;earnedCache.seen<db.ledger.length;earnedCache.seen++)add(db.ledger[earnedCache.seen]);return earnedCache;}
+function rakeWalletInfo(u){const E=earnedNow(),earned=E.all,earnedToday=E.today,collected=E.collects.filter(x=>x.from===u.id||x.to===u.id);
  const name=id=>db.users.find(x=>x.id===id)?.username||'—';
  return {wallet:clean(u.rakeWallet||0),earned:clean(earned.get(u.id)||0),earnedToday:clean(earnedToday.get(u.id)||0),canBeCollectedBy:u.role==='CENTER'?null:name(u.parentId),
   team:db.users.filter(x=>x.parentId===u.id&&STAFF.includes(x.role)&&!x.isBot).map(x=>({id:x.id,username:x.username,role:x.role,share:x.share??null,wallet:clean(x.rakeWallet||0),earned:clean(earned.get(x.id)||0),earnedToday:clean(earnedToday.get(x.id)||0)})).sort((a,b)=>b.wallet-a.wallet||a.username.localeCompare(b.username)),

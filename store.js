@@ -112,6 +112,8 @@ export function openStore(file){
   addHand:h=>{transaction(()=>insertHand(h));},
   ping:()=>sql.prepare('SELECT 1 AS ok').get().ok===1,
   // Transactions older than the ones in memory.
+  // Older ledger entries of some types (not kept in memory), oldest first.
+  olderLedgerOf:types=>sql.prepare(`SELECT data FROM ledger WHERE type IN (${types.map(()=>'?').join(',')}) AND seq<? ORDER BY seq`).all(...types,oldestSeq).map(r=>JSON.parse(r.data)),
   olderRake:()=>sql.prepare("SELECT data FROM ledger WHERE type='RAKE' AND seq<? ORDER BY seq").all(oldestSeq).map(r=>JSON.parse(r.data)),
   // For the centre's report: entries of some types since a moment that are no longer in memory,
   // and the hand history by the hour (hands, hands with a real player, the bots' result; and who played).
