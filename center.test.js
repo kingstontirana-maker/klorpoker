@@ -87,3 +87,15 @@ test('users: an agent\'s row shows what its players did (hands, result, rake), n
  assert.deepEqual(z.team,{players:2,hands:15,net:-1.5,rake:1.5});assert.equal(z.earned,0.9);
  assert.deepEqual(d.rows.find(r=>r.username==='mgr').team,{players:2,hands:15,net:-1.5,rake:1.5});assert.equal(d.rows.find(r=>r.username==='pz').team,null);
 });
+
+test('results: won and lost for any dates, for one player or everyone under a member, without rake',()=>{
+ const {db,center}=world();const T=Math.floor((Date.now()-3600e3)/3600000);
+ db.users.push({id:'r',username:'second',role:'USER',parentId:'g',balance:0});
+ const c=createCenter({db,store:{playerHourly:()=>[{id:'p',h:T,hands:10,net:12.5},{id:'r',h:T,hands:4,net:-20},{id:'b',h:T,hands:9,net:7}]},runtime:new Map()});
+ const admin=db.users.find(u=>u.id==='a'),r=c.results(admin,{preset:'today'});
+ assert.equal(r.root.username,'adm');assert.deepEqual([r.root.players,r.root.active,r.root.hands,r.root.won,r.root.lost,r.root.result],[3,2,14,12.5,-20,-7.5],'bots are not counted');
+ assert.deepEqual(r.children.map(x=>[x.username,x.result]),[['agt',-7.5]]);
+ const one=c.results(admin,{preset:'today',userId:'r'});assert.equal(one.root.result,-20);assert.deepEqual(one.path.map(x=>x.username),['adm','agt','second']);assert.equal(one.daily[0].hands,4);
+ assert.deepEqual(c.results(admin,{preset:'today',q:'sec'}).matches.map(x=>x.username),['second'],'search the whole network');
+ assert.ok(!JSON.stringify(r).includes('rake'),'no rake in results');
+});

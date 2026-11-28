@@ -141,5 +141,28 @@ export function createCenter({db,store,runtime,online=()=>false,cenbValue=()=>({
    network:[...net.values()].map(m=>({...m,parentId:ids.get(m.id)?.parentId||null,share:pct(ids.get(m.id)?.share),rake:eur(m.rake),earned:eur(m.earned),result:eur(m.result)})).sort((a,b)=>b.rake-a.rake||b.hands-a.hands||b.players-a.players||a.username.localeCompare(b.username)).slice(0,300),
    players:[...players.values()].map(p=>({...p,parentId:ids.get(p.id)?.parentId||null,rake:eur(p.rake),hands:p.hands||0,result:eur(p.result||0)})).sort((a,b)=>b.rake-a.rake||b.hands-a.hands).slice(0,3000)};
  }
- return {directory,account,report};
+ // Results: what the players won or lost at the tables, for any dates, for one player or for everyone
+ // under an administrator, manager or agent. Results are after the rake (what the players really won or
+ // lost); the rake itself is not here, it is on the Rake page.
+ function results(viewer,body={}){
+  const P=period(body),ids=byId(),root=ids.get(String(body.userId||viewer.id));if(!root||root.isBot)throw Object.assign(Error('Account not found'),{status:404});
+  const play=new Map(),days=new Map();
+  for(const r of store?.playerHourly?store.playerHourly(P.since,P.until):[]){const net=Math.round((r.net||0)*100);
+   const p=play.get(r.id)||play.set(r.id,{hands:0,net:0}).get(r.id);p.hands+=r.hands;p.net+=net;
+   const d=days.get(r.id)||days.set(r.id,new Map()).get(r.id),day=tiranaDay(r.h*3600000),x=d.get(day)||d.set(day,{hands:0,net:0}).get(day);x.hands+=r.hands;x.net+=net;}
+  const kids=new Map();for(const u of db.users)if(!u.isBot&&u.parentId)(kids.get(u.parentId)||kids.set(u.parentId,[]).get(u.parentId)).push(u);
+  const playersOf=u=>{if(u.role==='USER')return [u];const out=[],stack=[...(kids.get(u.id)||[])];for(let i=0;i<stack.length&&i<100000;i++){const x=stack[i];if(x.role==='USER')out.push(x);else stack.push(...(kids.get(x.id)||[]));}return out;};
+  const agg=u=>{const t={players:0,active:0,hands:0,won:0,lost:0,result:0};for(const p of playersOf(u)){t.players++;const s=play.get(p.id);if(!s)continue;t.active++;t.hands+=s.hands;t.result+=s.net;if(s.net>0)t.won+=s.net;else t.lost+=s.net;}
+   return {...t,won:eur(t.won),lost:eur(t.lost),result:eur(t.result)};};
+  const row=u=>({id:u.id,username:u.username,role:u.role,parent:ids.get(u.parentId)?.username||null,blocked:!!u.blocked,...agg(u)});
+  const path=[];for(let x=root,i=0;x&&i<20;x=ids.get(x.parentId),i++){path.unshift({id:x.id,username:x.username,role:x.role});if(x.id===viewer.id)break;}
+  const children=(kids.get(root.id)||[]).map(row).sort((a,b)=>b.hands-a.hands||Math.abs(b.result)-Math.abs(a.result)||a.username.localeCompare(b.username));
+  const daily=new Map();for(const p of playersOf(root))for(const [day,x] of days.get(p.id)||[]){const d=daily.get(day)||daily.set(day,{day,hands:0,net:0,players:0}).get(day);d.hands+=x.hands;d.net+=x.net;d.players++;}
+  // Search the whole network under the viewer by name.
+  const q=String(body.q||'').trim().toLowerCase();let matches=null;
+  if(q){const mine=viewer.role==='CENTER'?db.users.filter(u=>!u.isBot&&u.role!=='CENTER'):[viewer,...descendantsOf(viewer)];matches=mine.filter(u=>u.username.toLowerCase().includes(q)).slice(0,30).map(row);}
+  return {from:P.from,to:P.to,root:row(root),path,children,matches,daily:[...daily.values()].sort((a,b)=>b.day.localeCompare(a.day)).map(d=>({day:d.day,hands:d.hands,players:d.players,result:eur(d.net)}))};
+  function descendantsOf(u){const out=[],stack=[...(kids.get(u.id)||[])];for(let i=0;i<stack.length&&i<100000;i++){out.push(stack[i]);stack.push(...(kids.get(stack[i].id)||[]));}return out;}
+ }
+ return {directory,account,report,results};
 }

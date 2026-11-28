@@ -615,3 +615,12 @@ html{touch-action:manipulation}
 
 /* Rake wallet on the Rake page */
 .rakeWalletBox{margin-top:14px}.rakeWalletBox h3{margin:16px 0 8px;font-size:14px}.rakeWalletBox .statsGrid{margin-top:8px}
+
+/* Results page */
+.resBar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.resPresets{display:flex;flex-wrap:wrap;gap:6px}.resPresets button{padding:7px 12px;border-radius:999px;font-size:13px}.resPresets button.on{background:#1d3b30;border-color:#5ef0a8;color:#bff7da}
+.resDates{display:flex;gap:10px;flex-wrap:wrap}.resDates label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-3)}
+.resSearch{min-width:220px;flex:1 1 220px;max-width:340px;padding:9px 12px;border-radius:10px}
+.resPath{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 2px}.resPath .linkBtn{font-weight:700}.resPath small{color:var(--ink-3);font-weight:500}.resSep{color:var(--ink-3)}
+.resUp{color:#5ef0a8;font-weight:700}.resDown{color:#ff8a96;font-weight:700}
+.resTable .clickRow{cursor:pointer}.resTable .clickRow:hover td{background:#ffffff06}
