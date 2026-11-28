@@ -227,7 +227,7 @@ export function phoneLayout(size=6,feltW=726,feltH=235,seated=false){
  spots.forEach(([x,y],i)=>{
   seats.push(pc(x,y));const side=i===hero?'b':y<cy-b*.88?'t':x<cx?'l':x>cx?'r':'t';sides.push(side);inner.push(x>cx?'left':'right');
   slots.push(i===hero?3:side==='t'?0:side==='l'?(y<cy?5:4):(y<cy?1:2));
-  if(i===hero&&seated){bets.push([...pc(x-60,y-50),'end']);dealer.push(pc(x+70,y-44));return;}
+  if(i===hero&&seated){bets.push([...pc(x-84,y-50),'end']);dealer.push(pc(x+70,y-44));return;}
   if(i===hero){bets.push([...pc(x,y-PHONE_POD.up-14),'chips']);dealer.push(pc(x+56,y-30));return;}
   bets.push(null);dealer.push(null);
  });
@@ -242,18 +242,22 @@ export function phoneLayout(size=6,feltW=726,feltH=235,seated=false){
  // each player as two boxes: the photo with its cards, and the plate under it
  const pods=spots.map(([x,y],i)=>i===hero?[pod(x,y,i)]:[[x-36,y-PHONE_POD.up,x+36,y+16],[x-42,y+16,x+42,y+PHONE_POD.down]]);
  const taken=[box(cx,boardY,boardW*2.5+8,boardW*.7,boardW*2.5+8,boardW*.7),box(cx,potY,62,11,62,11),...pods.flat()];
- const clearOf=(x,y,me)=>!hit(me,[x-39,y-PHONE_POD.up-3,x+39,y+19])&&!hit(me,[x-45,y+16,x+45,y+PHONE_POD.down+3]);
+ // gap: the same free space between every side player's cards or plate and its chips (the top row
+ // keeps 3 px: there is no more room between it and the pot).
+ const clearOf=(x,y,me,gap)=>!hit(me,[x-36-gap,y-PHONE_POD.up-gap,x+36+gap,y+16+gap])&&!hit(me,[x-42-gap,y+16,x+42+gap,y+PHONE_POD.down+gap]);
  // A bet is its chips with the amount beside them: the chips sit exactly on the point, the
  // amount beside them: on the top row away from the middle, everywhere else toward it.
- const betBox=(bx,by,flip,m=0)=>flip?box(bx,by,80+m,9+m,19+m,9+m):box(bx,by,19+m,9+m,80+m,9+m);
- const along=(x,y,ux,uy,flip)=>{for(let d=20;d<220;d+=2){const bx=x+ux*d,by=y+uy*d;if(clearOf(x,y,betBox(bx,by,flip)))return [bx,by,ux,uy];}return [x+ux*220,y+uy*220,ux,uy];};
+ // A bet with its chip stacks stands about 26 px tall: a bet already placed counts 6 px taller
+ // above and below (tall), so two bets never touch.
+ const betBox=(bx,by,flip,m=0,tall=0)=>flip?box(bx,by,80+m,9+m+tall,19+m,9+m+tall):box(bx,by,19+m,9+m+tall,80+m,9+m+tall);
+ const along=(x,y,ux,uy,flip,gap)=>{for(let d=20;d<220;d+=2){const bx=x+ux*d,by=y+uy*d;if(clearOf(x,y,betBox(bx,by,flip),gap))return [bx,by,ux,uy];}return [x+ux*220,y+uy*220,ux,uy];};
  const order=spots.map((s,i)=>i).filter(i=>i!==hero).sort((p,q)=>spots[p][1]-spots[q][1]);
  const heroBet=bets[hero];if(heroBet){const hx=heroBet[0]*feltW/100+ox,hy=heroBet[1]*feltH/100+oy;taken.push(seated?[hx-84,hy-9,hx,hy+9]:betBox(hx,hy,false));}
  for(const i of order){const [x,y]=spots[i];let pick=null;const flip=sides[i]==='t'?x<cx-1:x>cx+1,base=sides[i]==='t'?Math.PI/2:Math.atan2(cy-y,cx-x);
   for(const g of [0,.21,-.21,.42,-.42,.63,-.63]){
-   const [bx,by,ux,uy]=along(x,y,Math.cos(base+g),Math.sin(base+g),flip),me=betBox(bx,by,flip);
+   const [bx,by,ux,uy]=along(x,y,Math.cos(base+g),Math.sin(base+g),flip,sides[i]==='t'?3:14),me=betBox(bx,by,flip);
    pick??=[bx,by,ux,uy];if(!taken.some(t=>!pods[i].includes(t)&&hit(t,me))){pick=[bx,by,ux,uy];break;}}
-  bets[i]=[...pc(pick[0],pick[1]),flip?'flip':'chips'];dealer[i]=[pick[2],pick[3]];taken.push(betBox(pick[0],pick[1],flip,1));}
+  bets[i]=[...pc(pick[0],pick[1]),flip?'flip':'chips'];dealer[i]=[pick[2],pick[3]];taken.push(betBox(pick[0],pick[1],flip,1,6));}
  // The dealer button: beside the pod, turned off the bet direction, at the first angle
  // where it touches no other player, bet, the board or the pot.
  spots.forEach(([x,y],i)=>{if(i===hero)return;const [ux,uy]=dealer[i];let best=null;
