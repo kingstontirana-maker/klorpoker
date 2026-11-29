@@ -296,12 +296,12 @@ function renderProfit(r){
  $('#pfBots').innerHTML=table(['Boti','Duar ','Të fituara ','Në tavolina ','Rake ','Profiti ','Nga lojtarët '],r.bots.map(b=>row(['<td>'+safe(b.name)+'</td>',n(b.hands),n(b.won||0),s(b.net),n(eur(b.rake)),s(b.profit),s(b.players||0)])),'Asnjë bot nuk ka luajtur në këtë periudhë.');
  $('#pfTables').innerHTML=table(['Tavolina','Duar e botave ','Në tavolina ','Rake ','Profiti '],r.tables.map(t=>row(['<td>'+safe(t.name)+'</td>',n(t.hands),s(t.net),n(eur(t.rake)),s(t.profit)])),'Asnjë tavolinë në këtë periudhë.');
  const F=r.fromPlayers||{players:0,hands:0,took:0,gave:0,net:0},who=x=>x?safe(x.name):'<span class="muted">—</span>';
- $('#pfFromTotals').innerHTML=[['Lojtarët fituan / humbën',signed(F.result||0)],['Rake që paguan lojtarët','<b>'+eur(F.rake||0)+'</b>'],['Botat morën (neto)',signed(F.net)],['Lojtarë · duar','<b>'+F.players+' · '+F.hands+'</b>']]
+ $('#pfFromTotals').innerHTML=[['CENB fitoi nga lojtarët',signed(F.net)],['Mori nga lojtarët','<b>'+eur(F.took)+'</b>'],['Dha te lojtarët','<b>'+eur(F.gave)+'</b>'],['Lojtarë · duar','<b>'+F.players+' · '+F.hands+'</b>']]
   .map(([k,v])=>'<div class="kpi"><small>'+k+'</small>'+v+'</div>').join('');
- const grp=(list,none,empty)=>table(['Emri','Lojtarë ','Duar ','Lojtarët fituan / humbën ','Rake i lojtarëve ','Botat morën '],list.map(g=>row(['<td>'+(g.id?safe(g.name):'<span class="muted">'+none+'</span>')+'</td>',n(g.players),n(g.hands),s(g.result||0),n(eur(g.rake||0)),s(g.net)])),empty);
+ const grp=(list,none,empty)=>table(['Emri','Lojtarë ','Duar ','Mori ','Dha ','CENB fitoi '],list.map(g=>row(['<td>'+(g.id?safe(g.name):'<span class="muted">'+none+'</span>')+'</td>',n(g.players),n(g.hands),n(eur(g.took)),n(eur(g.gave)),s(g.net)])),empty);
  $('#pfManagers').innerHTML=grp(r.byManager||[],'Pa menaxher','Asnjë lojtar në këtë periudhë.');
  $('#pfAgents').innerHTML=grp(r.byAgent||[],'Pa agjent','Asnjë lojtar në këtë periudhë.');
- $('#pfPlayers').innerHTML=table(['Lojtari','Agjenti','Menaxheri','Duar ','Lojtari fitoi / humbi ','Rake që pagoi ','Botat morën '],(r.players||[]).map(p=>row(['<td>'+safe(p.name)+'</td>','<td>'+who(p.agent)+'</td>','<td>'+who(p.manager)+'</td>',n(p.hands),s(p.result||0),n(eur(p.rake||0)),s(p.net)])),'Asnjë lojtar në këtë periudhë.');}
+ $('#pfPlayers').innerHTML=table(['Lojtari','Agjenti','Menaxheri','Duar ','Mori ','Dha ','CENB fitoi '],(r.players||[]).map(p=>row(['<td>'+safe(p.name)+'</td>','<td>'+who(p.agent)+'</td>','<td>'+who(p.manager)+'</td>',n(p.hands),n(eur(p.took)),n(eur(p.gave)),s(p.net)])),'Asnjë lojtar në këtë periudhë.');}
 function setPreset(p){pfHours=p==='24'?24:0;$$('#pfPresets [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===p));const [f,t]=presetRange(p);$('#pfFrom').value=f;$('#pfTo').value=t;loadProfit();}
 $('#pfPresets').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)setPreset(b.dataset.p);});
 for(const id of ['#pfFrom','#pfTo'])$(id).addEventListener('change',()=>{pfHours=0;$$('#pfPresets [data-p]').forEach(b=>b.classList.remove('on'));loadProfit();});
@@ -328,7 +328,8 @@ async function pollLive(){if(!live.id||live.busy||document.hidden)return;live.bu
  try{const v=await api('bots/watch',{tableId:id});if(live.id!==id)return;live.v=v;
   if(live.want){const s=v.seats.find(x=>x&&v.bots[x.id]?.id===live.want);if(s)live.pick=s.id;live.want=null;}
   renderLive();}catch(err){toast(err.message,true);if(/not found/i.test(err.message))$('#liveDialog').close();}finally{live.busy=false;}}
-function playerResultMarkup(r){return r?'<span>Fitime <b>'+eur(r.won)+'</b></span><span>Humbje <b>'+eur(r.lost)+'</b></span><span>Neto '+signed(r.net)+'</span><small>'+r.hands+' duar</small>':'<span>Rezultati nuk është i disponueshëm.</span>';}
+// What CENB won (+) or lost (−) against this player, without the player's rake.
+function playerResultMarkup(r){return r?'<span class="lrNet">CENB '+signed(r.net)+'</span><span>Mori <b>'+eur(r.took)+'</b></span><span>Dha <b>'+eur(r.gave)+'</b></span><small>'+r.hands+' duar me bota</small>':'<span>Pa të dhëna ende.</span>';}
 let liveResultPlayer=null;
 function renderPlayerResult(){const s=live.v?.seats.find(s=>s?.id===liveResultPlayer);if(!s)return;$('#playerResultName').textContent=s.username;$('#playerResultBody').innerHTML=playerResultMarkup(live.v.playerResults?.[s.id]?.today);}
 $('#playerResultClose').onclick=()=>$('#playerResultDialog').close();
@@ -344,10 +345,10 @@ function renderLive(){const v=live.v;if(!v)return;const n=v.seats.length;
   const b=v.bots[s.id],turn=v.turn===i&&v.actionDeadline,cards=s.cards.length?s.cards:(s.inHand&&!s.folded?Array(s.cardCount).fill('BACK'):[]);
   const la=s.lastAction&&v.phase!=='waiting'?(ACT[s.lastAction.type]||s.lastAction.type)+(s.lastAction.amount?' '+eur(s.lastAction.amount):''):'';
   h+='<'+(b?'button type="button" data-lseat="'+safe(s.id)+'"':'button type="button" data-lplayer="'+safe(s.id)+'"')+' class="lseat'+(b?' bot':' human')+(turn?' turn':'')+(s.folded?' folded':'')+(s.sittingOut?' out':'')+(live.pick===s.id?' pick':'')+'" style="left:'+x+'%;top:'+y+'%">'
-   +'<span class="lcards">'+cards.map(lcard).join('')+'</span><span class="lname">'+safe(s.username)+'</span>'
+   +'<span class="lcards">'+cards.map(lcard).join('')+'</span><span class="lmain"><span class="lav">'+safe((s.username||'?')[0].toUpperCase())+'</span><span class="lid"><span class="lname">'+safe(s.username)+'</span><b class="lstack">'+eur(s.stack)+'</b></span></span>'
    +(b?'<em class="lbot'+(b.enabled?'':' off')+'">BOT · '+safe(b.style)+(b.mode==='seat'?' · vetëm vend':'')+(b.enabled?'':' · i ndalur')+'</em>':'<em class="lhuman">Lojtar</em>')
-   +'<b class="lstack">'+eur(s.stack)+'</b>'+(s.sittingOut?'<small class="lact">jashtë loje</small>':la?'<small class="lact">'+safe(la)+'</small>':'')
-   +(!b?'<span class="lplayerResult"><strong>Kjo tavolinë · gjithsej</strong>'+playerResultMarkup(v.playerResults?.[s.id]?.table)+'<small>Kliko për sot</small></span>':'')
+   +(s.sittingOut?'<small class="lact">jashtë loje</small>':la?'<small class="lact">'+safe(la)+'</small>':'')
+   +(!b?'<span class="lplayerResult"><strong>Në këtë tavolinë</strong>'+playerResultMarkup(v.playerResults?.[s.id]?.table)+'<small class="lrHint">Kliko për sot</small></span>':'')
    +(turn?'<i class="ltime" style="--p:'+left+'"></i>':'')+'</button>';
   if(s.bet>0){h+='<span class="lbet" style="left:'+(50+(x-50)*.58)+'%;top:'+(50+(y-50)*.58)+'%">'+eur(s.bet)+'</span>';}
   if(v.button===i){h+='<span class="ldealer" style="left:'+(50+(x-50)*.74+5)+'%;top:'+(50+(y-50)*.74)+'%">D</span>';}});

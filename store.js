@@ -227,6 +227,14 @@ export function openStore(file){
    FROM hand_players a JOIN hand_players o ON o.hand_id=a.hand_id AND o.user_id<>a.user_id JOIN hs ON hs.hand_id=a.hand_id
    WHERE a.bot=1 AND a.started_at>=? AND a.started_at<? AND (?='' OR a.user_id=?) AND (?='' OR a.hand_id IN (SELECT id FROM hands WHERE CAST(table_id AS TEXT)=?)) GROUP BY a.user_id,o.user_id`).all(since,until,since,until,botId,botId,tableId,tableId).map(r=>({...r}));},
   // Hands with the bots (each hand once), and each real player's hands against them.
+  playerVsBots(userId,{since=0,tableId=''}={}){
+   const row=sql.prepare(`WITH hs AS (SELECT hand_id,SUM(CASE WHEN result+rake<0 THEN -(result+rake) ELSE 0 END) AS L FROM hand_players WHERE hand_id IN (SELECT hand_id FROM hand_players WHERE user_id=? AND started_at>=?) GROUP BY hand_id)
+    SELECT COUNT(DISTINCT o.hand_id) AS hands,
+     COALESCE(SUM(CASE WHEN hs.L>0 AND a.result+a.rake>0 AND o.result+o.rake<0 THEN (a.result+a.rake)*(-(o.result+o.rake))/hs.L ELSE 0 END),0) AS took,
+     COALESCE(SUM(CASE WHEN hs.L>0 AND a.result+a.rake<0 AND o.result+o.rake>0 THEN (-(a.result+a.rake))*(o.result+o.rake)/hs.L ELSE 0 END),0) AS gave
+    FROM hand_players o JOIN hand_players a ON a.hand_id=o.hand_id AND a.bot=1 JOIN hs ON hs.hand_id=o.hand_id
+    WHERE o.user_id=? AND o.started_at>=? AND (?='' OR o.hand_id IN (SELECT id FROM hands WHERE CAST(table_id AS TEXT)=?))`).get(userId,since,userId,since,String(tableId||''),String(tableId||''));
+   const c=v=>Math.round((v||0)*100)/100;return {hands:row.hands||0,took:c(row.took),gave:c(row.gave),net:c((row.took||0)-(row.gave||0))};},
   botHands(since,until,botId='',tableId=''){return sql.prepare(`SELECT COUNT(DISTINCT hand_id) AS n FROM hand_players WHERE bot=1 AND started_at>=? AND started_at<? AND (?='' OR user_id=?) AND (?='' OR hand_id IN (SELECT id FROM hands WHERE CAST(table_id AS TEXT)=?))`).get(since,until,botId,botId,tableId,tableId).n;},
   botOpponentHands(since,until,botId='',tableId=''){return sql.prepare(`SELECT o.user_id AS id,MAX(o.username) AS name,COUNT(*) AS hands,SUM(o.result) AS result,SUM(o.rake) AS rake FROM hand_players o WHERE o.bot=0 AND o.started_at>=? AND o.started_at<? AND EXISTS(SELECT 1 FROM hand_players a WHERE a.hand_id=o.hand_id AND a.bot=1 AND (?='' OR a.user_id=?)) AND (?='' OR o.hand_id IN (SELECT id FROM hands WHERE CAST(table_id AS TEXT)=?)) GROUP BY o.user_id`).all(since,until,botId,botId,tableId,tableId).map(r=>({...r}));},
   botRake(since,until){return sql.prepare("SELECT data FROM ledger WHERE type='RAKE' AND time>=? AND time<? AND instr(data,'\"bot\":true')>0").all(since,until).map(r=>{const x=JSON.parse(r.data);return {time:x.time,tableId:x.tableId,allocations:(x.allocations||[]).filter(a=>a.bot)};});},

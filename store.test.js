@@ -154,3 +154,15 @@ test('bots against players are counted before the rake: their total equals the C
  s.close();s=openStore(old);assert.equal(Math.round(s.botOpponents(0,10000)[0].won*100),1000,'filled once');s.close();
  fs.rmSync(dir,{recursive:true,force:true});
 });
+
+test('what CENB won from one player, without the player rake, at a table or since a moment',()=>{
+ const dir=tmp(),s=openStore(path.join(dir,'vs.db'));s.commit(sample());
+ const P=(id,name,result,rake,bot)=>({userId:id,username:name,result,...(rake?{rake}:{}),...(bot?{bot:true}:{})});
+ s.addHand({id:1,tableId:'1',hand:1,startedAt:1000,rake:1,players:[P('b','Bot1',9.5,0.5,true),P('u','Ana',-10.5,0.5)],winners:['Bot1']});
+ s.addHand({id:2,tableId:'2',hand:1,startedAt:5000,players:[P('b','Bot1',9,0,true),P('c2','Bot2',-5,0,true),P('u','Ana',-4)],winners:['Bot1']});
+ s.addHand({id:3,tableId:'1',hand:2,startedAt:6000,players:[P('b','Bot1',-3,0,true),P('u','Ana',3)],winners:['Ana']});
+ assert.deepEqual(s.playerVsBots('u'),{hands:3,took:14,gave:3,net:11},'10 + 4 taken, 3 given back');
+ assert.deepEqual(s.playerVsBots('u',{tableId:'1'}),{hands:2,took:10,gave:3,net:7});
+ assert.deepEqual(s.playerVsBots('u',{since:5500}),{hands:1,took:0,gave:3,net:-3});
+ s.close();fs.rmSync(dir,{recursive:true,force:true});
+});

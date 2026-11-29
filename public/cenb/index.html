@@ -35,7 +35,7 @@
    <h3>Ditë për ditë</h3><div class="pfChart" id="pfChart"></div><div class="tableWrap" id="pfDays"></div>
    <h3>Sipas botit</h3><div class="tableWrap" id="pfBots"></div>
    <h3>Sipas tavolinës</h3><div class="tableWrap" id="pfTables"></div>
-   <h3>Nga cilët lojtarë</h3><p class="muted pfNote">Lojtari fitoi / humbi = rezultati i saktë i lojtarit në duart me bota, deri në cent. Prej tij, rake-u që pagoi lojtari shkon te rrjeti dhe qendra; pjesa tjetër shkoi te botat (Botat morën) ose te lojtarët e tjerë në të njëjtën dorë. Pa filtra, Botat morën = Profiti lart. Filtrat Menaxheri / Agjenti zbatohen këtu.</p>
+   <h3>Nga cilët lojtarë</h3><p class="muted pfNote">CENB fitoi = sa para fitoi CENB nga lojtari: Mori (sa fituan botat prej tij) − Dha (sa humbën botat tek ai). Rake-u që paguan lojtarët nuk është këtu: ai u shkon rrjetit dhe qendrës, jo CENB. Pa filtra, CENB fitoi = Profiti lart. Filtrat Menaxheri / Agjenti zbatohen këtu.</p>
    <div class="kpis pfTotals" id="pfFromTotals"></div>
    <h3>Sipas menaxherit</h3><div class="tableWrap" id="pfManagers"></div>
    <h3>Sipas agjentit</h3><div class="tableWrap" id="pfAgents"></div>
@@ -80,7 +80,7 @@
    <div class="liveBody"><div class="liveTableWrap"><div class="liveFelt" id="liveFelt"></div></div>
     <aside class="liveSide"><div class="liveCtrl" id="liveCtrl"><p class="muted">Shtyp një bot në tavolinë për ta kontrolluar: kredi, stili, limitet.</p></div>
      <h3>Ngjarjet</h3><ol class="liveEvents" id="liveEvents"></ol></aside></div></dialog>
-  <dialog id="playerResultDialog" class="seatDialog"><h2 id="playerResultName"></h2><p>Sot · të gjitha tavolinat · ora e Tiranës</p><div id="playerResultBody" aria-live="polite"></div><p class="muted">Vetëm duart e përfunduara. Neto përfshin rake-un.</p><button type="button" id="playerResultClose">Mbyll</button></dialog>
+  <dialog id="playerResultDialog" class="seatDialog"><h2 id="playerResultName"></h2><p>Sot · të gjitha tavolinat · ora e Tiranës · sa fitoi ose humbi CENB kundër këtij lojtari</p><div id="playerResultBody" aria-live="polite"></div><p class="muted">Vetëm duart e përfunduara me bota. Rake-u i lojtarit nuk përfshihet.</p><button type="button" id="playerResultClose">Mbyll</button></dialog>
   <dialog id="stopDialog" class="seatDialog"><form method="dialog"><h2>Ndalo botat</h2><p class="muted">Botat e ndalur nuk ulen më në tavolina derisa t'i nisësh sërish.</p>
    <div class="rcChoices"><button type="button" class="rcChoice" data-st="idle"><b>Vetëm botat që nuk janë në lojë</b><span id="stIdle"></span><small>Botat e ndezur që presin ose kërkojnë tavolinë. Ata që luajnë në tavolina nuk preken.</small></button>
    <button type="button" class="rcChoice danger" data-st="all"><b>Të gjithë botat</b><span id="stAll"></span><small>Ndalen të gjithë. Ata që janë në një dorë ngrihen kur mbaron dora.</small></button></div>
