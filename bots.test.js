@@ -728,3 +728,18 @@ test('rotation still finds a substitute when the CENB wallet cannot fund a new n
  assert.ok(!seated().includes('Sub1'),'it got up');assert.ok(s4.bot.enabled,'the bot of the list is the substitute');
  assert.ok(!db.users.some(u=>u.username==='NewName1'),'no new account without credit');
 });
+
+test('a real player sitting down or getting up makes no bot leave or come',()=>{
+ const {center,db,t,manager,engine,human}=world({size:6,joinPlayers:false});
+ manager.route('/api/bots/names',{names:'Calm1\nCalm2\nCalm3\nCalm4\nCalm5\nCalm6'},center);
+ manager.route('/api/bots/fill',{tableId:'1',emptySeats:2,mode:'play'},center);
+ const bots=()=>t.seats.filter(s=>s&&s.isBot).map(s=>s.username).sort(),before=bots();assert.equal(before.length,4);
+ // a spare bot of this table waits, free, in case a seat opens
+ manager.route('/api/bots/bulk',{count:1,budget:100,tableId:'1',buyin:40,stopLoss:100},center);const spare=db.users.find(u=>u.username==='Calm5');spare.bot.enabled=true;spare.bot.waitForPlayers=true;
+ let now=Date.now()+200000;const ticks=n=>{for(let i=0;i<n;i++)manager.tick(now+=1000);};
+ const h=human(1);engine.sit(t,h,t.seats.findIndex(s=>!s),100,[t]);ticks(5);
+ assert.deepEqual(bots(),before,'a player sat down: no bot got up');
+ engine.leave(t,h);ticks(5);
+ assert.deepEqual(bots(),before,'the player got up: no bot sat down');assert.ok(!seatOf(spare),'the spare bot stays out');
+ function seatOf(u){return t.seats.some(s=>s?.userId===u.id);}
+});

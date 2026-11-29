@@ -255,7 +255,9 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const aloneDeadlines=new WeakMap(),leftAlone=new WeakMap(),seatedSince=new WeakMap();
  const crowd=t=>t.seats.length===2?2:Math.ceil(t.seats.length*.67);
  const fillPolicy=t=>db.botFill?.tables?.[t.id];
- const perTable=t=>fillPolicy(t)?Math.max(0,t.seats.length-fillPolicy(t).emptySeats-humansAt(t)):Math.max(1,Math.min(g.maxPerTable||2,t.seats.length===2?2:t.seats.length-1));
+ // A filled table keeps the same number of bots (its seats minus the seats left empty), whether real
+ // players sit down or get up: they never make a bot leave or come.
+ const perTable=t=>fillPolicy(t)?Math.max(0,t.seats.length-fillPolicy(t).emptySeats):Math.max(1,Math.min(g.maxPerTable||2,t.seats.length===2?2:t.seats.length-1));
  const stakeOk=(t,b)=>!(g.maxBB>0&&t.bb>g.maxBB)&&!(b.bot.tableId==='auto'&&b.bot.maxBB>0&&t.bb>b.bot.maxBB);
  const buyinFor=(b,t)=>{const l=engine.buyinLimits(t);return b.bot.tableId==='auto'?Math.max(l.min,Math.min(l.max,b.bot.buyinBB*t.bb)):Math.min(b.bot.buyin,l.max);};
  // botHold[table] = how many bots CENB allows there after taking one out by hand. Set when CENB stops
@@ -269,7 +271,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const canJoin=(t,b)=>!gapOn(t)&&!b.bot.manualStop&&!held(t)&&!(b.bot.restUntil>clock)&&!(b.bot.joinAfter>clock)&&// With joinPlayers off (the default) a real player sitting down never pulls a bot to the table: a
  // bot that left a table because it was alone comes back where bots play (or after a few minutes),
  // and a bot without a fill rule joins only where bots already play, unless it is set to sit and wait.
- (!leftAlone.has(b)||(g.joinPlayers?t.seats.some(Boolean):botsAt(t)>0||clock-leftAlone.get(b)>=180000))&&stakeOk(t,b)&&(fillPolicy(t)?freeAt(t)>fillPolicy(t).emptySeats:((g.joinPlayers?humansAt(t)>=1:botsAt(t)>0)||b.bot.waitForPlayers)&&humansAt(t)<crowd(t)&&freeAt(t)>=(t.seats.length===2?1:2))&&botsAt(t)<perTable(t)&&!t.waitlist?.length&&!t.waitOffer&&b.balance>=buyinFor(b,t);
+ (!leftAlone.has(b)||(g.joinPlayers?t.seats.some(Boolean):botsAt(t)>0||clock-leftAlone.get(b)>=180000))&&stakeOk(t,b)&&(fillPolicy(t)?freeAt(t)>0:((g.joinPlayers?humansAt(t)>=1:botsAt(t)>0)||b.bot.waitForPlayers)&&humansAt(t)<crowd(t)&&freeAt(t)>=(t.seats.length===2?1:2))&&botsAt(t)<perTable(t)&&!t.waitlist?.length&&!t.waitOffer&&b.balance>=buyinFor(b,t);
  function pickTable(b){
   // The fullest thin table first: one real player waiting alone gets a game at once.
   const options=[...runtime.values()].filter(t=>canJoin(t,b)).map(t=>({t,score:(humansAt(t)===1?3:humansAt(t)===2?2:1)-botsAt(t)*.5+random()*.4}));
@@ -277,7 +279,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  }
  // A bot seated by hand on a chosen seat (b.bot.pinned) keeps it: it gives it up only to a player
 // on the waiting list, when it is broke, or while it must rebuy.
-const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffer||s.stack<t.bb||s.rebuyDeadline):t.waitlist?.length||t.waitOffer||(fillPolicy(t)?botsAt(t)>perTable(t):(!humansAt(t)&&!b.bot.waitForPlayers)||(t.seats.length>2&&!freeAt(t))||humansAt(t)>=crowd(t)||botsAt(t)>perTable(t))||!stakeOk(t,b)||s.stack<t.bb||s.rebuyDeadline;
+const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffer||s.stack<t.bb||s.rebuyDeadline):t.waitlist?.length||t.waitOffer||(fillPolicy(t)?botsAt(t)>perTable(t):g.joinPlayers?(!humansAt(t)&&!b.bot.waitForPlayers)||(t.seats.length>2&&!freeAt(t))||humansAt(t)>=crowd(t)||botsAt(t)>perTable(t):botsAt(t)>perTable(t))||!stakeOk(t,b)||s.stack<t.bb||s.rebuyDeadline;
 
  // ---- Managing bots ----
  function rakeByBot(){botRake();return rakeMap;}
