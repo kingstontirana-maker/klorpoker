@@ -627,3 +627,31 @@ html{touch-action:manipulation}
 
 /* Users page: the period */
 .uDate{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}.uDate input{height:36px;min-width:136px}
+
+/* ===== Phones: the management panel ===== */
+@media(max-width:640px){
+ /* every table of the panel reads as cards: the first cell is the title, the others carry their column name */
+ #dashboard table.dataTable,#dashboard table.dataTable tbody,#dashboard table.dataTable tfoot{display:block;width:100%}
+ #dashboard table.dataTable thead{display:none}
+ #dashboard table.dataTable tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:12px;margin-bottom:8px;border:1px solid var(--line-2);border-radius:12px;background:#ffffff05}
+ #dashboard table.dataTable td{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:0!important;border:0!important;text-align:left!important;min-width:0;white-space:normal;background:none!important}
+ #dashboard table.dataTable td:before{content:attr(data-label);font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+ #dashboard table.dataTable td:first-child{grid-column:1/-1}
+ #dashboard table.dataTable td:first-child:before,#dashboard table.dataTable td[data-label=""]:before,#dashboard table.dataTable td[colspan]:before{display:none}
+ #dashboard table.dataTable td[colspan]{grid-column:1/-1}
+ #dashboard table.dataTable td:empty{display:none}
+ #dashboard .tableScroll{overflow:visible;margin:0}
+ #dashboard .rpName{white-space:normal;flex-wrap:wrap}
+ /* the users filters: two per row, search and dates on their own */
+ .uTools{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+ .uTools>*{min-width:0;width:100%!important;max-width:none!important}
+ .uTools #uSearch{grid-column:1/-1}
+ .uTools .uDate{display:flex;flex-direction:column;align-items:stretch;gap:2px}.uDate input{min-width:0!important;width:100%}
+ /* the 14-day chart: every other day name */
+ .cbars{gap:3px}.cbar small{font-size:9px}.cbar:nth-child(even) small{visibility:hidden}
+ /* results / rake filters */
+ .resBar{flex-direction:column;align-items:stretch}.resPresets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.resPresets button{flex:none}
+ .resBar>*{width:100%;min-width:0}.resSearch{flex:none!important;max-width:none;height:44px}
+ .resDates{display:grid;grid-template-columns:1fr 1fr;gap:8px}.resDates label{display:flex;flex-direction:column;align-items:stretch;min-width:0}.resDates input{width:100%;min-width:0}
+ .statCard strong{font-size:22px}
+}

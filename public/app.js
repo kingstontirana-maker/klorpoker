@@ -332,6 +332,9 @@ $('#rakeWalletBox')?.addEventListener('click',async e=>{const b=e.target.closest
  const v=prompt('Take the rake wallet of '+b.dataset.name+'.\nYou pay them for it; the amount becomes your credit.\n\nAmount (€):',all.toFixed(2));if(v===null)return;const n=Number(String(v).replace(',','.'));if(!(n>0)||n>all){toast('Enter an amount from 0.01 to '+all.toFixed(2));return;}
  b.disabled=true;try{const r=await api('rake/collect',{userId:b.dataset.rakeCollect,amount:n});toast('Taken '+fmt(r.amount)+' from '+b.dataset.name+' · your credit '+fmt(r.balance));await loadRakeReport();await refreshProfile();}catch(err){toast(err.message);}finally{b.disabled=false;}});
 $('#refreshRake').onclick=loadRakeReport;
+// Phones: the panel's tables read as cards, so every cell carries the name of its column (data-label).
+{const labelCells=()=>{for(const t of document.querySelectorAll('#dashboard table.dataTable')){const heads=[...t.querySelectorAll('thead th')].map(th=>th.textContent.trim());if(!heads.length)continue;for(const tr of t.querySelectorAll('tbody tr,tfoot tr'))[...tr.children].forEach((td,i)=>{if(td.dataset.label!==heads[i]&&heads[i]!=null)td.dataset.label=heads[i];});}};
+ let lt=null;const dash=document.querySelector('#dashboard');if(dash)new MutationObserver(()=>{clearTimeout(lt);lt=setTimeout(labelCells,80);}).observe(dash,{childList:true,subtree:true});}
 $('#rkPresets')?.addEventListener('click',e=>{const b=e.target.closest('[data-rk]');if(!b)return;rkState.preset=b.dataset.rk;loadRakeReport();});
 for(const id of ['#rkFrom','#rkTo'])$(id)?.addEventListener('change',()=>{rkState.preset='';rkState.from=$('#rkFrom').value;rkState.to=$('#rkTo').value||rkState.from;loadRakeReport();});
 // ---- Results: won / lost for any dates, for one account and everyone under it ----

@@ -679,3 +679,15 @@ body[data-view="table"]::before{content:'';position:fixed;inset:0;z-index:-1;poi
 .game.nineMax .seat:not(.me){scale:.86}
 /* Nothing in the action panel may widen the table: long rows wrap instead. */
 .game>*{min-width:0}.dockExtras{flex-wrap:wrap}
+
+/* Computers and laptops: no bar over the table. Only the buttons stay, so the player always sees
+   its own name, cards and money (and the players beside it); the turn info is a small pill. */
+@media(min-width:901px) and (min-height:561px){
+ body:not(.fitPhone) .dock{background:none;border:0;box-shadow:none;backdrop-filter:none;pointer-events:none;animation:none}
+ body:not(.fitPhone) .dock>*{pointer-events:auto}
+ body:not(.fitPhone) .dock.myTurn{box-shadow:none;animation:none}
+ body:not(.fitPhone) .dockInfo{justify-self:start;align-self:end;padding:8px 14px;border-radius:12px;background:#07100dcc;border:1px solid var(--line-2);backdrop-filter:blur(6px)}
+ body:not(.fitPhone) .dock.myTurn .dockInfo{border-color:#5ef0a866;box-shadow:0 0 18px #5ef0a826}
+ body:not(.fitPhone) .dock.idle:not(.hasExtras) .dockInfo{background:none;border-color:transparent}
+ body:not(.fitPhone) .betPicker{padding:6px 8px;border-radius:12px;background:#07100dcc;border:1px solid var(--line-2);backdrop-filter:blur(6px)}
+}
