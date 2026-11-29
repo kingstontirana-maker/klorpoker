@@ -107,16 +107,23 @@ function stateFor(u){return {user:{id:u.id,username:u.username,role:u.role,paren
 const tiraneDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Tirane',year:'numeric',month:'2-digit',day:'2-digit'});
 // What each member earned (in all and today) is summed once and then kept up to date with the new
 // ledger entries only: the rake report is sent after every hand, so it must not read the whole history.
-const earnedCache={day:'',seen:0,all:new Map(),today:new Map(),collects:[]};
-function earnedNow(){const today=tiraneDay.format(Date.now());const add=x=>{if(x.type==='RAKE')for(const s of x.shares||[]){earnedCache.all.set(s.userId,(earnedCache.all.get(s.userId)||0)+s.amount);if(tiraneDay.format(x.time)===today)earnedCache.today.set(s.userId,(earnedCache.today.get(s.userId)||0)+s.amount);}else if(x.type==='RAKE_COLLECT')earnedCache.collects.push(x);};
- if(earnedCache.day!==today||earnedCache.seen>db.ledger.length){Object.assign(earnedCache,{day:today,all:new Map(),today:new Map(),collects:[]});for(const x of store.olderLedgerOf?store.olderLedgerOf(['RAKE','RAKE_COLLECT']):withOldRake().ledger.slice(0,-db.ledger.length||undefined))add(x);earnedCache.seen=0;}
+const earnedCache={day:'',seen:0,all:new Map(),today:new Map(),collects:[],shares:new Map()};
+function earnedNow(){const today=tiraneDay.format(Date.now());const add=x=>{if(x.type==='RAKE')for(const s of x.shares||[]){earnedCache.all.set(s.userId,(earnedCache.all.get(s.userId)||0)+s.amount);(earnedCache.shares.get(s.userId)||earnedCache.shares.set(s.userId,[]).get(s.userId)).push([x.time,s.amount]);if(tiraneDay.format(x.time)===today)earnedCache.today.set(s.userId,(earnedCache.today.get(s.userId)||0)+s.amount);}else if(x.type==='RAKE_COLLECT')earnedCache.collects.push(x);};
+ if(earnedCache.day!==today||earnedCache.seen>db.ledger.length){Object.assign(earnedCache,{day:today,all:new Map(),today:new Map(),collects:[],shares:new Map()});for(const x of store.olderLedgerOf?store.olderLedgerOf(['RAKE','RAKE_COLLECT']):withOldRake().ledger.slice(0,-db.ledger.length||undefined))add(x);earnedCache.seen=0;}
  for(;earnedCache.seen<db.ledger.length;earnedCache.seen++)add(db.ledger[earnedCache.seen]);return earnedCache;}
+// Before the rake wallet existed, a member's share went straight to its credit. What went to the wallet
+// is the wallet now plus what the member above already took from it; counting back from the newest
+// share until that sum is reached gives the moment the wallet began for this member. Shares before it
+// went to credit.
+function walletSince(E,user){let left=(user.rakeWallet||0)+E.collects.filter(x=>x.from===user.id).reduce((n,x)=>n+x.amount,0);const list=E.shares.get(user.id)||[];
+ if(left<=0)return Infinity;for(let i=list.length-1;i>=0;i--){left-=list[i][1];if(left<=0)return list[i][0];}return 0;}
 function rakeWalletInfo(u,P=null,ledger=null){const E=earnedNow();let earned=E.all,earnedToday=E.today,collected=E.collects.filter(x=>x.from===u.id||x.to===u.id);
+ const toCredit=user=>{const since=walletSince(E,user);return (E.shares.get(user.id)||[]).filter(([t])=>t<since&&(!P||t>=P.since&&t<P.until)).reduce((n,[,a])=>n+a,0);};
  // A chosen period: what was earned and taken in it only.
  if(P){earned=new Map();for(const x of ledger)if(x.type==='RAKE')for(const s of x.shares||[])earned.set(s.userId,(earned.get(s.userId)||0)+s.amount);collected=collected.filter(x=>x.time>=P.since&&x.time<P.until);}
  const name=id=>db.users.find(x=>x.id===id)?.username||'—';
- return {wallet:clean(u.rakeWallet||0),earned:clean(earned.get(u.id)||0),earnedToday:clean(earnedToday.get(u.id)||0),canBeCollectedBy:u.role==='CENTER'?null:name(u.parentId),
-  team:db.users.filter(x=>x.parentId===u.id&&STAFF.includes(x.role)&&!x.isBot).map(x=>({id:x.id,username:x.username,role:x.role,share:x.share??null,wallet:clean(x.rakeWallet||0),earned:clean(earned.get(x.id)||0),earnedToday:clean(earnedToday.get(x.id)||0)})).sort((a,b)=>b.wallet-a.wallet||a.username.localeCompare(b.username)),
+ return {wallet:clean(u.rakeWallet||0),earned:clean(earned.get(u.id)||0),toCredit:clean(toCredit(u)),earnedToday:clean(earnedToday.get(u.id)||0),canBeCollectedBy:u.role==='CENTER'?null:name(u.parentId),
+  team:db.users.filter(x=>x.parentId===u.id&&STAFF.includes(x.role)&&!x.isBot).map(x=>({id:x.id,username:x.username,role:x.role,share:x.share??null,wallet:clean(x.rakeWallet||0),earned:clean(earned.get(x.id)||0),toCredit:clean(toCredit(x)),earnedToday:clean(earnedToday.get(x.id)||0)})).sort((a,b)=>b.wallet-a.wallet||a.username.localeCompare(b.username)),
   collected:collected.slice(-30).reverse().map(x=>({time:x.time,amount:clean(x.amount),from:name(x.from),to:name(x.to),mine:x.from===u.id}))};}
 // body: a period (preset, or from/to as YYYY-MM-DD in Tirana time); none = all the rake kept.
 function staffRakeReport(u,body={}){const P=body&&(body.preset||body.from||body.to)?period(body):null;let base=withOldRake();
