@@ -550,19 +550,21 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   // Within each group, the bot that played longest ago comes first: the names that just left go last.
   return bots().filter(b=>names.has(b.username.toLowerCase())&&(includeManual||!b.bot.manualStop)&&!seatOf(b)&&!/^House /.test(b.bot.error||'')).sort((a,b)=>rank(a)-rank(b)||(a.bot.lastLeft||0)-(b.bot.lastLeft||0));}
  function substitute(t,old,now){
-  // A bot already on its way to a seat (joinAfter) is not counted twice: one substitute per seat.
-  const reserved=x=>x.bot.subUntil>now,byLast=(a,b)=>(a.bot.lastLeft||0)-(b.bot.lastLeft||0);
+  // 1. A bot of this table (or an automatic one) that is free and rested, the one that played longest ago.
+  const reserved=x=>x.bot.subUntil>now,byLast=(p,q)=>(p.bot.lastLeft||0)-(q.bot.lastLeft||0);
   const ready=bots().filter(x=>x!==old&&!x.bot.manualStop&&x.bot.enabled&&!seatOf(x)&&!(x.bot.restUntil>now)&&!reserved(x)&&!x.bot.error&&(x.bot.tableId===t.id||x.bot.tableId==='auto')).sort(byLast);
   if(ready.length){ready[0].bot.subUntil=now+15*60000;return ready[0];}
-  if(old.bot.tableId!==t.id||db.botReclaim)return null;
-  const name=(db.botNames||[]).find(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase()));const c=center();
-  const budget=Math.max(old.bot.buyin||0,old.bot.funded||0);if(name&&(!c||!budget||budget>W.credit||bots().length>=MAX_BOTS))return null;
-  if(!name){const x=listPool(now).find(x=>x!==old&&!reserved(x));if(!x)return null;
-   try{const missing=Math.max(0,(old.bot.buyin||0)-x.balance);if(missing>W.credit)return null;if(missing){W.credit-=missing;x.balance+=missing;x.bot.funded=(x.bot.funded||0)+missing;audit('BOT_FUND',x,missing,{from:'cenb'});}
-    configure(x,{tableId:t.id,buyin:old.bot.buyin/100,stopLoss:old.bot.stopLoss/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:old.bot.waitForPlayers,mode:old.bot.mode,risk:x.bot.risk||'medium',botClash:old.bot.botClash||'balanced'});
-    x.bot.enabled=true;delete x.bot.restUntil;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
-  try{const x=create(c,name,budget,{tableId:t.id,buyin:old.bot.buyin/100,stopLoss:old.bot.stopLoss/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:old.bot.waitForPlayers,mode:old.bot.mode,risk:['low','medium','high'][Math.floor(random()*3)],botClash:old.bot.botClash||'balanced'},true);
-   x.bot.enabled=true;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
+  if(db.botReclaim)return null;
+  const buyin=old.bot.tableId==='auto'?buyinFor(old,t):(old.bot.buyin||buyinFor(old,t)),config=risk=>({tableId:t.id,buyin:buyin/100,stopLoss:(old.bot.stopLoss||buyin*2)/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:true,mode:old.bot.mode||'play',risk,botClash:old.bot.botClash||'balanced'});
+  const start=x=>{x.bot.enabled=true;delete x.bot.restUntil;x.bot.error=null;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;};
+  // 2. A name of the list that never played (a new bot), when the CENB wallet can fund it.
+  const name=(db.botNames||[]).find(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase())),c=center(),budget=buyin*2;
+  if(name&&c&&budget<=W.credit&&bots().length<MAX_BOTS){try{return start(create(c,name,budget,config(['low','medium','high'][Math.floor(random()*3)]),true));}catch{}}
+  // 3. A bot of the list that is not at a table: stopped ones, free ones, then the resting one that left
+  //    longest ago (its rest ends early). Only the missing buy-in comes from the CENB wallet.
+  for(const x of listPool(now).filter(x=>x!==old&&!reserved(x))){const missing=Math.max(0,buyin-x.balance);if(missing>W.credit)continue;
+   try{if(missing){W.credit-=missing;x.balance+=missing;x.bot.funded=(x.bot.funded||0)+missing;audit('BOT_FUND',x,missing,{from:'cenb'});}configure(x,config(x.bot.risk||'medium'));return start(x);}catch{}}
+  return null;}
  function chipsToTable(b,at){const want=b.bot.addChips;delete b.bot.addChips;
   const n=Math.min(want,b.balance,engine.buyinLimits(at.t).max-at.s.stack);
   if(n>0)try{engine.rebuy(at.t,b,n/100);return n;}catch{}save();return 0;}

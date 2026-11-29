@@ -714,3 +714,17 @@ test('manually removed bots stay off across start-all, refill and replacement po
  manager.route('/api/bots/seat',{tableId:t.id,position:0,id:b.id,buyin:40},center);
  assert.equal(b.bot.enabled,true);assert.ok(!b.bot.manualStop);assert.ok(t.seats.some(s=>s?.userId===b.id));
 });
+
+test('rotation still finds a substitute when the CENB wallet cannot fund a new name: a bot of the list takes the seat',()=>{
+ const {center,db,t,manager}=world({size:6});
+ manager.route('/api/bots/names',{names:'Sub1\nSub2\nSub3\nSub4\nSub5\nNewName1'},center);
+ manager.route('/api/bots/fill',{tableId:'1',emptySeats:3,mode:'play'},center);
+ const seated=()=>t.seats.filter(Boolean).map(s=>s.username).sort();assert.deepEqual(seated(),['Sub1','Sub2','Sub3']);
+ // Sub4 exists, stopped, with credit; NewName1 was never created; the CENB wallet is almost empty
+ manager.route('/api/bots/bulk',{count:1,budget:200,tableId:'1',buyin:40,stopLoss:100},center);const s4=db.users.find(u=>u.username==='Sub4');assert.ok(s4&&!s4.bot.enabled);
+ // the CENB wallet sends its credit back to the centre (not a loss for the house limits)
+ manager.route('/api/bots/wallet',{action:'return',amount:(db.cenbWallet.credit-100)/100},center);assert.equal(db.cenbWallet.credit,100);
+ const a=db.users.find(u=>u.username==='Sub1');a.bot.handTarget=90;a.bot.sitHands=90;manager.tick(Date.now()+180001);
+ assert.ok(!seated().includes('Sub1'),'it got up');assert.ok(s4.bot.enabled,'the bot of the list is the substitute');
+ assert.ok(!db.users.some(u=>u.username==='NewName1'),'no new account without credit');
+});
