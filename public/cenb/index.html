@@ -2,16 +2,16 @@
 <html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>CENB · Suprem Poker</title><link rel="icon" href="/icon.png?v=2"><link rel="stylesheet" href="/cenb/cenb.css?v=3"><script type="module" src="/cenb/cenb.js?v=5"></script></head>
 <body>
-<section id="login"><form class="loginCard hidden" id="setupForm" autocomplete="off"><img src="/logo.webp" alt="Suprem Poker" width="1000" height="235"><h1>CENB</h1><p>Hapja e parë: krijo hyrjen e CENB. Konfirmo një herë me llogarinë e qendrës. Pas kësaj, CENB hapet vetëm me përdoruesin dhe fjalëkalimin që zgjedh këtu.</p>
+<section id="login"><form class="loginCard plain hidden" id="setupForm" autocomplete="off">
  <label>Qendra · përdoruesi<input name="centerUsername" autocomplete="username" required></label>
  <label>Qendra · fjalëkalimi<input name="centerPassword" type="password" autocomplete="current-password" required></label>
  <label>CENB · përdoruesi i ri<input name="username" pattern="[a-zA-Z0-9_]{3,24}" value="cenb" required></label>
  <label>CENB · fjalëkalimi i ri<input name="password" type="password" autocomplete="new-password" required></label>
  <label>Përsërit fjalëkalimin e ri<input name="again" type="password" autocomplete="new-password" required></label>
  <button class="gold">Krijo hyrjen</button><p class="err" id="setupErr" role="alert"></p></form>
-<form class="loginCard" id="loginForm" autocomplete="on"><img src="/logo.webp" alt="Suprem Poker" width="1000" height="235"><h1>CENB</h1><p>Kontrolli i botave · hyrje e veçantë</p>
- <label>Përdoruesi<input name="username" autocomplete="username" required></label>
- <label>Fjalëkalimi<input name="password" type="password" autocomplete="current-password" required></label>
+<form class="loginCard plain" id="loginForm" autocomplete="on">
+ <input name="username" autocomplete="username" placeholder="Përdoruesi" aria-label="Përdoruesi" required>
+ <input name="password" type="password" autocomplete="current-password" placeholder="Fjalëkalimi" aria-label="Fjalëkalimi" required>
  <button class="gold">Hyr</button><p class="err" id="loginErr" role="alert"></p></form></section>
 
 <div id="app" class="hidden">

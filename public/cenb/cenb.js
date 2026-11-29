@@ -341,7 +341,8 @@ $('#playerResultClose').onclick=()=>$('#playerResultDialog').close();
 $('#liveFelt').addEventListener('click',e=>{const seat=e.target.closest('[data-lplayer]');if(!seat)return;liveResultPlayer=seat.dataset.lplayer;renderPlayerResult();if(!$('#playerResultDialog').open)$('#playerResultDialog').showModal();});
 function renderLive(){const v=live.v;if(!v)return;const n=v.seats.length;
  $('#liveName').textContent=v.name;$('#liveSub').textContent=eur(v.sb)+' / '+eur(v.bb)+' · '+(v.game==='omaha'?'Omaha':"Hold'em")+' · dora #'+v.hand+' · '+(PHASE[v.phase]||v.phase);
- const pos=i=>{const a=Math.PI/2+i*2*Math.PI/n;return [50+43*Math.cos(a),50+39*Math.sin(a)];};
+ // On a phone the felt stands upright: the seats go round a tall oval.
+ const tall=matchMedia('(max-width:640px)').matches,pos=i=>{const a=Math.PI/2+i*2*Math.PI/n;return tall?[50+40*Math.cos(a),50+44*Math.sin(a)]:[50+43*Math.cos(a),50+39*Math.sin(a)];};
  const left=v.actionDeadline?Math.max(0,Math.min(1,(v.actionDeadline-v.serverNow)/v.actionDuration)):0;
  let h='<div class="lCenter"><div class="lBoard">'+v.board.map(lcard).join('')+Array(Math.max(0,5-v.board.length)).fill('<span class="lc slot"></span>').join('')+'</div><div class="lPot">Pot <b>'+eur(v.pot+v.seats.reduce((m,s)=>m+(s?.bet||0),0))+'</b></div>'
   +(v.phase==='finished'&&v.lastResult?.winnerIds?.length?'<div class="lWin">🏆 '+safe(v.lastResult.winnerIds.map(id=>v.seats.find(x=>x&&x.id===id)?.username||'').filter(Boolean).join(', '))+(v.lastResult.winningHands&&Object.values(v.lastResult.winningHands)[0]?.rank?' · '+safe(Object.values(v.lastResult.winningHands)[0].rank):'')+'</div>':'')+'</div>';
