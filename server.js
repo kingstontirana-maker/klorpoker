@@ -2,7 +2,7 @@ import {STAFF,rakeReport,revenueReport,pct,isUnder} from './rake.js';
 import {createBots,workerDecider} from './bots.js';
 import {createCenb,cenbDocument} from './cenb.js';
 import {createPayments} from './payments.js';
-import {createCenter,period} from './center.js';
+import {createCenter,period,dayStart} from './center.js';
 import {openStore} from './store.js';
 import {seatedFromSameDevice,descendants,recordSeen,sharedGroups,pairSignals,handSummaryFor,handFor,SIGNALS} from './security.js';
 import {Worker} from 'node:worker_threads';
@@ -336,6 +336,15 @@ const ONLINE_MS=60000;
 let onlineAt=0,onlineSet=new Set();const onlineIds=()=>{const now=Date.now();if(now-onlineAt>1000){onlineSet=new Set([...[...tokens.values()].filter(s=>now-s.lastSeen<ONLINE_MS).map(s=>s.userId),...[...tableSubs.values()].map(s=>s.userId)]);onlineAt=now;}return onlineSet;};
 const centerView=createCenter({db,store,runtime,online:id=>onlineIds().has(id),held:()=>payments.held(),
  cenbValue:()=>({wallet:(Number(db.cenbWallet?.credit)||0)+(Number(db.cenbWallet?.profit)||0),rake:Number(db.cenbRake)||0,bots:db.users.filter(u=>u.isBot).reduce((n,u)=>n+u.balance,0)})});
+// One time, asked by the centre: the rake of 28 November 2026 went to the members' credit because the
+// rake wallet did not exist yet. It moves from credit to the rake wallet, at most what each member still
+// has as credit (nobody goes below zero). Each move is written in the ledger (RAKE_TO_WALLET).
+function moveRakeOf1128(){if(db.rakeMoved1128)return null;const E=earnedNow(),since=dayStart('2026-11-28'),until=dayStart('2026-11-29'),moved=[];
+ for(const u of db.users){if(u.isBot||!STAFF.includes(u.role))continue;const from=walletSince(E,u);
+  const old=(E.shares.get(u.id)||[]).filter(([t])=>t>=since&&t<until&&t<from).reduce((n,[,a])=>n+a,0),n=Math.min(old,Math.max(0,u.balance||0));if(!(n>0))continue;
+  u.balance-=n;u.rakeWallet=(u.rakeWallet||0)+n;db.ledger.push({id:uid(),type:'RAKE_TO_WALLET',from:u.id,to:u.id,amount:n,day:'2026-11-28',earned:old,time:Date.now()});moved.push({user:u.username,amount:clean(n),earned:clean(old)});}
+ db.rakeMoved1128={at:Date.now(),moved};save();return moved;}
+try{const m=moveRakeOf1128();if(m)console.log('[Suprem Poker] Rake of 28 Nov moved to the rake wallets:',JSON.stringify(m));}catch(err){console.error('[Suprem Poker] rake move',err);}
 // Money only moves between accounts, it is never made or lost: wallets, chips on the tables
 // (stacks, and the pot of a running hand) and withdrawals waiting must always add up the same.
 const moneyNow=()=>db.users.reduce((n,u)=>n+u.balance+(u.rakeWallet||0),0)+[...runtime.values()].reduce((n,t)=>n+t.seats.reduce((m,s)=>m+(s?s.stack:0),0)+(LIVE.includes(t.phase)?t.pot:0),0)+payments.held()+(Number(db.cenbRake)||0)+(Number(db.cenbWallet?.credit)||0)+(Number(db.cenbWallet?.profit)||0);

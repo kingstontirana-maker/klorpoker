@@ -147,7 +147,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
 
  // ---- One user in full ----
  let openId=null,openData=null;
- const TYPES={TRANSFER:'Credit',RAKE:'Rake',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW:'Crypto withdrawal',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW_REFUND:'Withdrawal refunded',BUY_IN:'Buy-in',CASH_OUT:'Left table',REBUY:'Rebuy',BLOCK:'Blocked',UNBLOCK:'Unblocked',SHARE:'Share changed',MINT:'Credit created',ADJUST:'Adjustment',REGISTER:'Registered'};
+ const TYPES={TRANSFER:'Credit',RAKE:'Rake',RAKE_TO_WALLET:'Rake to wallet',RAKE_COLLECT:'Rake wallet taken',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW:'Crypto withdrawal',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW_REFUND:'Withdrawal refunded',BUY_IN:'Buy-in',CASH_OUT:'Left table',REBUY:'Rebuy',BLOCK:'Blocked',UNBLOCK:'Unblocked',SHARE:'Share changed',MINT:'Credit created',ADJUST:'Adjustment',REGISTER:'Registered'};
  async function openUser(id){openId=id;const dlg=$('#userDrawer');if(!dlg.open)dlg.showModal();$('#udBody').innerHTML='<p class="muted udLoading">Loading…</p>';
   try{const a=await api(staff()?'network/user':'center/user',{id});if(openId!==id)return;openData=a;renderUser(a);}catch(err){$('#udBody').innerHTML='<p class="muted">'+safe(err.message)+'</p>';}}
  function renderUser(a){const u=a.user,isPlayer=u.role==='USER',s30=a.stats30,all=a.statsAll;

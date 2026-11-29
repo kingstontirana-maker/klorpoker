@@ -767,7 +767,7 @@ userDrop.addEventListener('click',async e=>{const b=e.target.closest('[data-um]'
  else if(k==='crypto'){$('#dashboard').hidden=false;openPanel('crypto');}});
 $('#pwClose').onclick=()=>$('#pwDialog').close();$('#txClose').onclick=()=>$('#txDialog').close();
 $('#pwForm').onsubmit=async e=>{e.preventDefault();if($('#pwNew').value!==$('#pwNew2').value)return toast('The new passwords do not match');try{await api('password',{current:$('#pwCur').value,next:$('#pwNew').value});$('#pwDialog').close();toast('Password changed. Your other sessions were closed.');}catch(err){toast(err.message);}};
-const txNames={TRANSFER:'Credit transfer',BUY_IN:'Table buy-in',REBUY:'Table top-up',CASH_OUT:'Left a table',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW:'Withdrawal paid',CRYPTO_WITHDRAW_REFUND:'Withdrawal rejected · refunded',REGISTER:'Account created',RAKE_COLLECT:'Rake wallet taken'};
+const txNames={TRANSFER:'Credit transfer',BUY_IN:'Table buy-in',REBUY:'Table top-up',CASH_OUT:'Left a table',CRYPTO_DEPOSIT:'Crypto deposit',CRYPTO_WITHDRAW_HOLD:'Withdrawal requested',CRYPTO_WITHDRAW:'Withdrawal paid',CRYPTO_WITHDRAW_REFUND:'Withdrawal rejected · refunded',REGISTER:'Account created',RAKE_COLLECT:'Rake wallet taken',RAKE_TO_WALLET:'Rake of 28 Nov moved to the rake wallet'};
 async function openTransactions(){$('#txRows').innerHTML='<p class="muted">Loading…</p>';$('#txDialog').showModal();
  try{const rows=(await api('ledger')).filter(x=>txNames[x.type]),me=profile.user.id;
   $('#txRows').innerHTML=rows.length?rows.map(x=>{const inflow=x.to===me&&x.type!=='CRYPTO_WITHDRAW_HOLD',sign=x.type==='REGISTER'?'':inflow?'+':'−';
