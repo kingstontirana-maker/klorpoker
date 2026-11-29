@@ -2,7 +2,7 @@ import {STAFF,rakeReport,revenueReport,pct,isUnder} from './rake.js';
 import {createBots,workerDecider} from './bots.js';
 import {createCenb,cenbDocument} from './cenb.js';
 import {createPayments} from './payments.js';
-import {createCenter} from './center.js';
+import {createCenter,period} from './center.js';
 import {openStore} from './store.js';
 import {seatedFromSameDevice,descendants,recordSeen,sharedGroups,pairSignals,handSummaryFor,handFor,SIGNALS} from './security.js';
 import {Worker} from 'node:worker_threads';
@@ -111,13 +111,18 @@ const earnedCache={day:'',seen:0,all:new Map(),today:new Map(),collects:[]};
 function earnedNow(){const today=tiraneDay.format(Date.now());const add=x=>{if(x.type==='RAKE')for(const s of x.shares||[]){earnedCache.all.set(s.userId,(earnedCache.all.get(s.userId)||0)+s.amount);if(tiraneDay.format(x.time)===today)earnedCache.today.set(s.userId,(earnedCache.today.get(s.userId)||0)+s.amount);}else if(x.type==='RAKE_COLLECT')earnedCache.collects.push(x);};
  if(earnedCache.day!==today||earnedCache.seen>db.ledger.length){Object.assign(earnedCache,{day:today,all:new Map(),today:new Map(),collects:[]});for(const x of store.olderLedgerOf?store.olderLedgerOf(['RAKE','RAKE_COLLECT']):withOldRake().ledger.slice(0,-db.ledger.length||undefined))add(x);earnedCache.seen=0;}
  for(;earnedCache.seen<db.ledger.length;earnedCache.seen++)add(db.ledger[earnedCache.seen]);return earnedCache;}
-function rakeWalletInfo(u){const E=earnedNow(),earned=E.all,earnedToday=E.today,collected=E.collects.filter(x=>x.from===u.id||x.to===u.id);
+function rakeWalletInfo(u,P=null,ledger=null){const E=earnedNow();let earned=E.all,earnedToday=E.today,collected=E.collects.filter(x=>x.from===u.id||x.to===u.id);
+ // A chosen period: what was earned and taken in it only.
+ if(P){earned=new Map();for(const x of ledger)if(x.type==='RAKE')for(const s of x.shares||[])earned.set(s.userId,(earned.get(s.userId)||0)+s.amount);collected=collected.filter(x=>x.time>=P.since&&x.time<P.until);}
  const name=id=>db.users.find(x=>x.id===id)?.username||'—';
  return {wallet:clean(u.rakeWallet||0),earned:clean(earned.get(u.id)||0),earnedToday:clean(earnedToday.get(u.id)||0),canBeCollectedBy:u.role==='CENTER'?null:name(u.parentId),
   team:db.users.filter(x=>x.parentId===u.id&&STAFF.includes(x.role)&&!x.isBot).map(x=>({id:x.id,username:x.username,role:x.role,share:x.share??null,wallet:clean(x.rakeWallet||0),earned:clean(earned.get(x.id)||0),earnedToday:clean(earnedToday.get(x.id)||0)})).sort((a,b)=>b.wallet-a.wallet||a.username.localeCompare(b.username)),
   collected:collected.slice(-30).reverse().map(x=>({time:x.time,amount:clean(x.amount),from:name(x.from),to:name(x.to),mine:x.from===u.id}))};}
-function staffRakeReport(u){const r=rakeReport(withOldRake(),u);return {...r,rakeWallet:rakeWalletInfo(u),total:clean(r.total),today:clean(r.today),legacyTotal:clean(r.legacyTotal),...(r.botTotal!=null?{botTotal:clean(r.botTotal),botToday:clean(r.botToday)}:{}),rows:r.rows.map(x=>({...x,amount:clean(x.amount),...(x.bot!=null?{bot:clean(x.bot)}:{})})),percent:db.rakePercent,serverNow:Date.now()};}
-function publishRake(){for(const [res,token] of rakeClients){const u=me(token);if(!u||u.role==='USER'){res.end();rakeClients.delete(res);continue;}res.write('data: '+JSON.stringify(staffRakeReport(u))+'\n\n');}}
+// body: a period (preset, or from/to as YYYY-MM-DD in Tirana time); none = all the rake kept.
+function staffRakeReport(u,body={}){const P=body&&(body.preset||body.from||body.to)?period(body):null;let base=withOldRake();
+ if(P)base={...base,ledger:base.ledger.filter(x=>x.time>=P.since&&x.time<P.until)};
+ const r=rakeReport(base,u);return {...r,period:P?{from:P.from,to:P.to}:null,rakeWallet:rakeWalletInfo(u,P,P?base.ledger:null),total:clean(r.total),today:clean(r.today),legacyTotal:clean(r.legacyTotal),...(r.botTotal!=null?{botTotal:clean(r.botTotal),botToday:clean(r.botToday)}:{}),rows:r.rows.map(x=>({...x,amount:clean(x.amount),...(x.bot!=null?{bot:clean(x.bot)}:{})})),percent:db.rakePercent,serverNow:Date.now()};}
+function publishRake(){for(const [res,token] of rakeClients){const u=me(token);if(!u||u.role==='USER'){res.end();rakeClients.delete(res);continue;}res.write('data: {"changed":true}\n\n');}}
 // Older rake rows for reports: read once, kept while reports are in use, then released.
 let oldRake=null,oldRakeTimer=null;
 function withOldRake(){if(!oldRake)oldRake=store.olderRake();clearTimeout(oldRakeTimer);oldRakeTimer=setTimeout(()=>{oldRake=null;},120000);oldRakeTimer.unref();return oldRake.length?{...db,ledger:[...oldRake,...db.ledger]}:db;}
@@ -238,7 +243,7 @@ if(p==='/api/hands'){roleCheck(u,'CENTER');return listHands(body);}
 if(p==='/api/hands/get'){roleCheck(u,'CENTER');const hand=store.getHand(Number(body.id));if(!hand)fail('Hand not found',404);return hand;}
 if(p==='/api/revenue'){roleCheck(u,'CENTER','ADMIN','MANAGER','AGENT');const r=revenueReport(withOldRake(),u,{from:body.from,to:body.to,scope:body.scope?String(body.scope):undefined,detail:!!body.detail,includeBots:u.role==='CENTER'&&body.includeBots===true});const e=x=>({...x,rake:clean(x.rake)});return {...r,totals:{...r.totals,rake:clean(r.totals.rake),earned:clean(r.totals.earned),paidToNetwork:clean(r.totals.paidToNetwork),...(r.totals.botRake!=null?{botRake:clean(r.totals.botRake)}:{}),avgPerHand:clean(r.totals.avgPerHand)},previous:{...e(r.previous),earned:clean(r.previous.earned)},series:r.series.map(e),hours:r.hours.map(e),byChild:r.byChild.map(x=>({...e(x),earned:clean(x.earned)})),byPlayer:r.byPlayer.map(e),byTable:r.byTable.map(x=>({...e(x),sb:clean(x.sb),bb:clean(x.bb)})),recent:r.recent.map(x=>({...x,amount:clean(x.amount),parts:x.parts.map(q=>({...q,amount:clean(q.amount)}))})),...(r.rows?{rows:r.rows.map(x=>({...x,amount:clean(x.amount)}))}:{})};}
 if(p==='/api/results'){roleCheck(u,'CENTER','ADMIN','MANAGER','AGENT');const id=String(body.userId||u.id);if(id!==u.id&&!inView(u,id))fail('This account is not in your network',403);try{return centerView.results(u,body);}catch(err){fail(err.message,err.status||400);}}
-if(p==='/api/rake/report'){roleCheck(u,'CENTER','ADMIN','MANAGER','AGENT');return staffRakeReport(u);}
+if(p==='/api/rake/report'){roleCheck(u,'CENTER','ADMIN','MANAGER','AGENT');return staffRakeReport(u,body);}
 if(p==='/api/rake/collect'){roleCheck(u,'CENTER','ADMIN','MANAGER');const child=db.users.find(x=>x.id===body.userId&&x.parentId===u.id&&STAFF.includes(x.role)&&!x.isBot);if(!child)fail('Only the member directly above can take this rake wallet',403);
  const have=child.rakeWallet||0,n=body.amount===undefined||body.amount===null||body.amount===''?have:money(body.amount);if(!Number.isSafeInteger(n)||n<=0)fail('Invalid amount');if(n>have)fail('The rake wallet holds only €'+clean(have).toFixed(2));
  child.rakeWallet=have-n;u.balance+=n;db.ledger.push({id:uid(),type:'RAKE_COLLECT',from:child.id,to:u.id,amount:n,time:Date.now()});save();publishRake();return {ok:true,amount:clean(n),wallet:clean(child.rakeWallet),balance:clean(u.balance)};}
@@ -378,7 +383,8 @@ export const server=http.createServer(async(req,res)=>{for(const [k,v] of Object
  if(url.pathname.startsWith('/api/')){checkOwner();if(replaced)fail('The server is restarting. Please try again in a moment.',503);}const live=url.pathname.match(/^\/api\/table\/([^/]+)\/stream$/);if(live){openTableStream(req,res,decodeURIComponent(live[1]));return;}if(url.pathname==='/api/inspect/stream'){openInspectStream(req,res);return;}if(url.pathname==='/api/rake/events'){
  const token=(req.headers.authorization||'').replace(/^Bearer /,''),u=me(token);if(!u)fail('Login required',401);roleCheck(u,'CENTER','ADMIN','MANAGER','AGENT');
  res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
- rakeClients.set(res,token);res.write('data: '+JSON.stringify(staffRakeReport(u))+'\n\n');
+ // A light signal only: each page asks again for the period it shows.
+ rakeClients.set(res,token);res.write('data: {"changed":true}\n\n');
  const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);heartbeat.unref();res.on('close',()=>{clearInterval(heartbeat);rakeClients.delete(res);});return;
  }if(url.pathname.startsWith('/api/')){let input='';for await(const c of req){input+=c;if(input.length>50_000)fail('Body too large',413);}let body={};try{body=input?JSON.parse(input):{};}catch{fail('Invalid JSON');}const action=url.pathname.slice(5);
  // Saving is failing: nothing new that moves money until it works again. Hands in play finish.

@@ -85,7 +85,7 @@ test('hierarchy, credit gating, rebuy, server timeout and persisted escrow', asy
       assert.match(response.headers.get('content-type'),/text\/event-stream/);
       const reader=response.body.getReader();let buffer='';
       const next=async()=>{while(true){let boundary=buffer.indexOf('\n\n');if(boundary>=0){const event=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);if(event.startsWith('data: '))return JSON.parse(event.slice(6));}const {done,value}=await reader.read();if(done)throw Error('Live stream closed');buffer+=new TextDecoder().decode(value);}};
-      live.push({controller,next});assert.equal((await next()).total,0);
+      live.push({controller,next,index});assert.equal((await next()).changed,true,'the stream only signals a change');assert.equal((await call('rake/report',tokens[index],{})).data.total,0);
     }
     assert.equal((await call('table/1/state',tokens[0])).status,403);
     assert.equal((await call('table/1/state',tokens[3])).status,403);
@@ -118,7 +118,8 @@ test('hierarchy, credit gating, rebuy, server timeout and persisted escrow', asy
     const room1=runtime.get('1');for(let i=0;i<6&&room1.runout;i++)tickTable(room1,room1.runout.at);
     const done=(await call('table/1/state',tokens[3])).data;
     assert.equal(done.phase,'finished');
-    for(const stream of live){const update=await stream.next();assert.equal(update.total,2);assert.equal(update.rows[0].hand,done.hand);}
+    for(const stream of live){assert.equal((await stream.next()).changed,true);const update=(await call('rake/report',tokens[stream.index],{})).data;assert.equal(update.total,2);assert.equal(update.rows[0].hand,done.hand);
+     const today=(await call('rake/report',tokens[stream.index],{preset:'today'})).data;assert.equal(today.total,2);assert.ok(today.period.from);assert.equal((await call('rake/report',tokens[stream.index],{from:'2020-01-01',to:'2020-01-02'})).data.total,0,'another period');}
     assert.equal((await call('table/1/action',tokens[acting],{type:'call'})).status,400);
     assert.equal((await call('rake/report',tokens[0])).data.total,2,'settlement cannot charge rake twice');
     assert.equal(done.visualEvents.at(-1).type,'award');
