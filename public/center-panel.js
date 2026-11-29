@@ -53,9 +53,10 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
  <article class="surface"><div class="uTools">
   <input type="search" id="uSearch" placeholder="Search name or email…" autocomplete="off">
   <select id="uRole"><option value="">Every role</option><option value="USER">Players</option><option value="AGENT">Agents</option><option value="MANAGER">Managers</option><option value="ADMIN">Administrators</option></select>
-  <select id="uStatus"><option value="">Any status</option><option value="online">Online now</option><option value="playing">At a table</option><option value="blocked">Blocked</option><option value="direct">Registered alone</option><option value="never">Never signed in</option><option value="idle">No hands in the period</option></select>
+  <select id="uStatus"><option value="">Any status</option><optgroup label="Now"><option value="online">Online now</option><option value="playing">At a table</option><option value="blocked">Blocked</option><option value="credit">With credit</option><option value="nocredit">No credit</option></optgroup><optgroup label="In the period"><option value="active">Played</option><option value="idle">Did not play</option><option value="winners">Won</option><option value="losers">Lost</option><option value="new">New accounts</option><option value="signedin">Signed in</option></optgroup><optgroup label="Account"><option value="direct">Registered alone</option><option value="never">Never signed in</option></optgroup></select>
   <select id="uUnder"><option value="">Whole platform</option></select>
-  <select id="uDays"><option value="7">Stats: 7 days</option><option value="30" selected>Stats: 30 days</option><option value="90">Stats: 90 days</option></select>
+  <select id="uPeriod" title="The period of hands, won / lost and rake"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 days</option><option value="month">This month</option><option value="lastmonth">Last month</option><option value="">Dates…</option></select>
+  <label class="uDate">From<input type="date" id="uFrom"></label><label class="uDate">To<input type="date" id="uTo"></label>
   <select id="uSort"><option value="balance">Sort: wallet</option><option value="rake">Sort: rake</option><option value="hands">Sort: hands</option><option value="net">Sort: won / lost</option><option value="login">Sort: last sign-in</option><option value="name">Sort: name</option></select>
   <button type="button" class="ghostButton" id="uTree" aria-pressed="false">🌳 Hierarchy</button><button type="button" class="ghostButton" id="uCsv">⬇ CSV</button></div>
   <p class="muted" id="uInfo"></p>
@@ -92,7 +93,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
 
  // ---- Every user ----
  let dirCache=null,uLimit=100;
- async function loadDir(){dirCache=await api(staff()?'network/users':'center/users',{days:Number($('#uDays')?.value)||30});return dirCache;}
+ async function loadDir(){const pr=$('#uPeriod')?.value;dirCache=await api(staff()?'network/users':'center/users',pr?{preset:pr}:{from:$('#uFrom').value,to:$('#uTo').value||$('#uFrom').value});if(dirCache.period){$('#uFrom').value=dirCache.period.from;$('#uTo').value=dirCache.period.to;}return dirCache;}
  async function loadUsers(){try{$('#uInfo').textContent='Loading…';await loadDir();fillUnder();renderUsers();}catch(err){toast(err.message);}}
  function fillUnder(){const sel=$('#uUnder'),keep=sel.value,members=dirCache.rows.filter(r=>r.role!=='USER').sort((a,b)=>['ADMIN','MANAGER','AGENT'].indexOf(a.role)-['ADMIN','MANAGER','AGENT'].indexOf(b.role)||a.username.localeCompare(b.username));
   sel.innerHTML='<option value="">'+(staff()?'Whole network':'Whole platform')+'</option>'+members.map(s=>'<option value="'+safe(s.id)+'">Under '+safe(roleNames[s.role])+' '+safe(s.username)+' ('+s.below+')</option>').join('');sel.value=keep;}
@@ -101,7 +102,8 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
   const v=(r,k)=>r.team?r.team[k]:r[k];
   const sorts={balance:(a,b)=>b.balance+b.chips-a.balance-a.chips,rake:(a,b)=>v(b,'rake')-v(a,'rake'),hands:(a,b)=>v(b,'hands')-v(a,'hands'),net:(a,b)=>v(b,'net')-v(a,'net'),login:(a,b)=>(b.lastLoginAt||0)-(a.lastLoginAt||0),name:(a,b)=>a.username.localeCompare(b.username)};
   return dirCache.rows.filter(r=>(!q||r.username.toLowerCase().includes(q)||(r.email||'').toLowerCase().includes(q))&&(!role||r.role===role)
-   &&(!st||(st==='online'&&r.online)||(st==='playing'&&r.tables.length)||(st==='blocked'&&r.blocked)||(st==='direct'&&r.direct)||(st==='never'&&!r.lastLoginAt)||(st==='idle'&&r.role==='USER'&&!r.hands))
+   &&(!st||(st==='online'&&r.online)||(st==='playing'&&r.tables.length)||(st==='blocked'&&r.blocked)||(st==='direct'&&r.direct)||(st==='never'&&!r.lastLoginAt)||(st==='idle'&&!v(r,'hands'))||(st==='active'&&v(r,'hands')>0)||(st==='winners'&&v(r,'net')>0)||(st==='losers'&&v(r,'net')<0)
+    ||(st==='new'&&r.created>=dirCache.since)||(st==='signedin'&&r.lastLoginAt>=dirCache.since)||(st==='credit'&&r.balance+r.chips>0)||(st==='nocredit'&&!(r.balance+r.chips>0)))
    &&(!under||r.parent?.id===under.id||r.agent===under.username||r.manager===under.username||r.admin===under.username)).sort(sorts[$('#uSort').value]||sorts.balance);}
  let treeMode=false;
  function renderTree(){const rows=dirCache.rows,q=$('#uSearch').value.trim().toLowerCase(),kids=new Map(),order=['ADMIN','MANAGER','AGENT','USER'];
@@ -124,7 +126,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
   $('#uCounts').innerHTML=[['All accounts',c.all,''],['Players',c.USER,'USER'],['Agents',c.AGENT,'AGENT'],...(staff()&&role()!=='ADMIN'?[]:[['Managers',c.MANAGER,'MANAGER']]),...(staff()?[]:[['Administrators',c.ADMIN,'ADMIN']]),['Online now',c.online,'online'],['At a table',c.playing,'playing'],['Blocked',c.blocked,'blocked']]
    .map(([l,n,f])=>'<button type="button" class="uCount'+((f&&($('#uRole').value===f||$('#uStatus').value===f))||(!f&&!$('#uRole').value&&!$('#uStatus').value)?' on':'')+'" data-uf="'+f+'"><strong>'+n+'</strong><small>'+l+'</small></button>').join('');
   const sum=rows.reduce((n,r)=>n+r.balance+r.chips,0);
-  $('#uInfo').innerHTML=rows.length+' of '+d.rows.length+' accounts · credit of the ones shown '+fmt(sum)+' (wallets + chips) · hands, won / lost and rake over the last '+d.days+' days';
+  $('#uInfo').innerHTML=rows.length+' of '+d.rows.length+' accounts · credit of the ones shown '+fmt(sum)+' (wallets + chips) · hands, won / lost and rake '+(d.period?(d.period.from===d.period.to?'on '+d.period.from:'from '+d.period.from+' to '+d.period.to):'over the last '+d.days+' days');
   $('#uRows').innerHTML=rows.slice(0,uLimit).map(r=>'<tr data-user="'+safe(r.id)+'" tabindex="0"><td><div class="accountCell"><span class="accountAvatar">'+safe(r.username[0].toUpperCase())+'</span><div><strong>'+safe(r.username)+'</strong>'+(r.email?'<small class="accountMeta">'+safe(r.email)+'</small>':'')+'</div></div></td>'
    +'<td>'+roleBadge(r.role,r.share)+(r.blocked?' <b class="statusBlocked">Blocked</b>':'')+'</td>'
    +'<td class="uNet">'+[r.agent&&'<span>A · '+safe(r.agent)+'</span>',r.manager&&'<span>M · '+safe(r.manager)+'</span>',r.admin&&'<span>AD · '+safe(r.admin)+'</span>'].filter(Boolean).join('')+(r.parent?.role==='CENTER'?'<span>Centre</span>':'')+(r.below?'<small>'+r.below+' below</small>':'')+'</td>'
@@ -135,7 +137,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
   $('#uTree').onclick=()=>{treeMode=!treeMode;$('#uTree').setAttribute('aria-pressed',String(treeMode));$('#uTree').classList.toggle('on',treeMode);if(dirCache)renderUsers();};
   $('#uTreeBox').onclick=e=>{const b=e.target.closest('[data-user]');if(b){e.preventDefault();openUser(b.dataset.user);}};
   for(const id of ['#uSearch','#uRole','#uStatus','#uUnder','#uSort'])$(id).addEventListener('input',()=>{uLimit=100;if(dirCache)renderUsers();});
-  $('#uDays').onchange=loadUsers;$('#uMore').onclick=()=>{uLimit+=200;renderUsers();};
+  $('#uPeriod').onchange=loadUsers;for(const id of ['#uFrom','#uTo'])$(id).onchange=()=>{$('#uPeriod').value='';loadUsers();};$('#uMore').onclick=()=>{uLimit+=200;renderUsers();};
   $('#uCounts').onclick=e=>{const b=e.target.closest('[data-uf]');if(!b)return;const f=b.dataset.uf;$('#uRole').value=['USER','AGENT','MANAGER','ADMIN'].includes(f)?f:'';$('#uStatus').value=['online','playing','blocked'].includes(f)?f:'';renderUsers();};
   $('#uRows').onclick=e=>{const tr=e.target.closest('[data-user]');if(tr)openUser(tr.dataset.user);};
   $('#uRows').onkeydown=e=>{if(e.key==='Enter'){const tr=e.target.closest('[data-user]');if(tr)openUser(tr.dataset.user);}};

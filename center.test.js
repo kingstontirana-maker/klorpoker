@@ -99,3 +99,10 @@ test('results: won and lost for any dates, for one player or everyone under a me
  assert.deepEqual(c.results(admin,{preset:'today',q:'sec'}).matches.map(x=>x.username),['second'],'search the whole network');
  assert.ok(!JSON.stringify(r).includes('rake'),'no rake in results');
 });
+
+test('users: hands, won / lost and rake for a chosen period',()=>{
+ const {center}=world();const d=center.directory({preset:'today'});
+ assert.ok(d.period.from&&d.period.from===d.period.to,'one day');assert.ok(d.since>0);
+ const custom=center.directory({from:'2026-11-01',to:'2026-11-30'});assert.deepEqual(custom.period,{from:'2026-11-01',to:'2026-11-30'});assert.equal(custom.days,30);
+ assert.equal(center.directory({days:7}).period,null,'the old way still works');
+});

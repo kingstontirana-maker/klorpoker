@@ -39,14 +39,17 @@ export function createCenter({db,store,runtime,online=()=>false,cenbValue=()=>({
  const seatsOf=()=>{const m=new Map();for(const t of runtime.values())for(const s of t.seats)if(s){const e=m.get(s.userId)||m.set(s.userId,{chips:0,tables:[]}).get(s.userId);e.chips+=s.stack;e.tables.push(t.name);}return m;};
  const created=u=>u.registeredAt||u.createdAt||null;
  // Rake each player paid, and what each staff member earned, since a moment.
- function rakeSince(since){const paid=new Map(),earned=new Map();for(const x of ledgerSince(['RAKE'],since)){for(const a of x.allocations||[])if(!a.bot)paid.set(a.userId,(paid.get(a.userId)||0)+a.amount);for(const s of x.shares||[])earned.set(s.userId,(earned.get(s.userId)||0)+s.amount);}return {paid,earned};}
+ function rakeSince(since,until=Infinity){const paid=new Map(),earned=new Map();for(const x of ledgerSince(['RAKE'],since)){if(x.time>=until)continue;for(const a of x.allocations||[])if(!a.bot)paid.set(a.userId,(paid.get(a.userId)||0)+a.amount);for(const s of x.shares||[])earned.set(s.userId,(earned.get(s.userId)||0)+s.amount);}return {paid,earned};}
 
  // ---- Every account on the platform ----
  // rootId: only the accounts under that member (its network); without it, the whole platform.
  const under=(ids,id,rootId)=>{for(let x=ids.get(ids.get(id)?.parentId),i=0;x&&i<50;x=ids.get(x.parentId),i++)if(x.id===rootId)return true;return false;};
- function directory({days=30,rootId=null}={}){
-  const ids=byId(),seats=seatsOf(),since=Date.now()-days*864e5,{paid,earned}=rakeSince(since);
-  const totals=new Map((store?.playerTotals?store.playerTotals(since):[]).map(t=>[t.id,t]));
+ // The period: preset (today, yesterday, 7d, 30d, month, lastmonth) or from/to days in Tirana time;
+ // without one, the last "days" days.
+ function directory({days=30,rootId=null,preset,from,to}={}){
+  const P=preset||from||to?period({preset,from,to}):null,since=P?P.since:Date.now()-days*864e5,until=P?P.until:Infinity;
+  const ids=byId(),seats=seatsOf(),{paid,earned}=rakeSince(since,until);
+  const totals=new Map((store?.playerTotals?store.playerTotals(since,Number.isFinite(until)?until-1:undefined):[]).map(t=>[t.id,t]));
   const below=new Map();for(const u of db.users){if(u.isBot)continue;for(let p=ids.get(u.parentId),i=0;p&&i<50;p=ids.get(p.parentId),i++)below.set(p.id,(below.get(p.id)||0)+1);}
   // For an administrator, manager or agent: what the players under it did in the period (hands, result, rake paid).
   const team=new Map();for(const u of db.users){if(u.isBot||u.role!=='USER')continue;const t=totals.get(u.id),r=paid.get(u.id)||0;if(!t?.hands&&!r)continue;
@@ -56,7 +59,7 @@ export function createCenter({db,store,runtime,online=()=>false,cenbValue=()=>({
     ...up,share:STAFF.includes(u.role)?pct(u.share):null,blocked:!!u.blocked,muted:u.mutedUntil>Date.now(),online:online(u.id),lastLoginAt:u.lastLoginAt||null,created:created(u),
     below:below.get(u.id)||0,team:STAFF.includes(u.role)?(x=>({players:x?.players||0,hands:x?.hands||0,net:eur(x?.net||0),rake:eur(x?.rake||0)}))(team.get(u.id)):null,hands:t?.hands||0,net:Math.round((t?.net||0)*100)/100,rake:eur(paid.get(u.id)||0),earned:eur(earned.get(u.id)||0),lastPlayed:t?.last||null};});
   const count=r=>rows.filter(r).length;
-  return {days,rows,counts:{all:rows.length,USER:count(r=>r.role==='USER'),AGENT:count(r=>r.role==='AGENT'),MANAGER:count(r=>r.role==='MANAGER'),ADMIN:count(r=>r.role==='ADMIN'),online:count(r=>r.online),playing:count(r=>r.tables.length>0),blocked:count(r=>r.blocked)}};
+  return {days:P?P.days:days,period:P?{from:P.from,to:P.to}:null,since,rows,counts:{all:rows.length,USER:count(r=>r.role==='USER'),AGENT:count(r=>r.role==='AGENT'),MANAGER:count(r=>r.role==='MANAGER'),ADMIN:count(r=>r.role==='ADMIN'),online:count(r=>r.online),playing:count(r=>r.tables.length>0),blocked:count(r=>r.blocked)}};
  }
 
  // ---- One account in full ----
