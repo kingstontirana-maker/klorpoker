@@ -55,27 +55,22 @@ test('bots only fill thin tables: a real player is needed, a seat stays free, cr
  engine.sit(t,human(3),t.seats.findIndex(s=>!s),100,[t]);manager.tick();
  assert.ok(t.seats.filter(s=>s?.isBot).length<=2,'four real players on six seats: bots make room');
  for(const id of ['h1','h2','h3'])engine.leave(t,db.users.find(u=>u.id===id));manager.tick();
- manager.tick(Date.now()+5001);
+ manager.tick(Date.now()+180001);manager.tick(Date.now()+360002);
  assert.equal(t.seats.filter(Boolean).length,0,'when the real players leave, the bots stand up too');
 });
 
-test('a lone bot leaves after 3–5 seconds and waits for company before rejoining',()=>{
- for(const random of [()=>0,()=>.999]){
-  const {center,db,engine,t,manager,human}=world({random});
-  const {id}=manager.route('/api/bots/create',{name:'LoneBot',budget:300,tableId:'1',buyin:100,stopLoss:300,waitForPlayers:true},center);
-  manager.route('/api/bots/status',{id,enabled:true},center);
-  const now=Date.now();manager.tick(now);manager.tick(now);
-  manager.tick(now+2999);assert.equal(t.seats.filter(Boolean).length,1);
-  manager.tick(now+5000);assert.equal(t.seats.filter(Boolean).length,0);
-  manager.tick(now+6000);assert.equal(t.seats.filter(Boolean).length,0);
-  engine.sit(t,human(1),0,100,[t]);manager.tick(now+7000);
-  assert.ok(t.seats.some(s=>s?.userId===id));
-  engine.leave(t,db.users.find(u=>u.id==='h1'));manager.tick(now+8000);
-  engine.sit(t,human(2),0,100,[t]);manager.tick(now+9000);
-  engine.leave(t,db.users.find(u=>u.id==='h2'));manager.tick(now+10000);
-  manager.tick(now+12999);assert.equal(t.seats.filter(Boolean).length,1,'company resets the delay');
-  manager.tick(now+15000);assert.equal(t.seats.filter(Boolean).length,0);
- }
+test('a lone bot stays three minutes, then stops and does not return when a player sits',()=>{
+ const {center,db,engine,t,manager,human}=world({random:()=>0});
+ const {id}=manager.route('/api/bots/create',{name:'LoneBot',budget:300,tableId:'1',buyin:100,stopLoss:300,waitForPlayers:true},center);
+ manager.route('/api/bots/status',{id,enabled:true},center);
+ const now=Date.now();manager.tick(now);manager.tick(now);
+ manager.tick(now+179999);assert.equal(t.seats.filter(Boolean).length,1);
+ manager.tick(now+180000);assert.equal(t.seats.filter(Boolean).length,0);
+ const bot=db.users.find(u=>u.id===id);assert.equal(bot.bot.enabled,false);
+ engine.sit(t,human(1),0,100,[t]);manager.tick(now+181000);
+ assert.ok(!t.seats.some(s=>s?.userId===id));
+ manager.route('/api/bots/status',{id,enabled:true},center);manager.tick(now+182000);
+ assert.ok(t.seats.some(s=>s?.userId===id),'CENB can start it again explicitly');
 });
 
 test('direct seating bots wait alone, play with other bots and preserve credit',()=>{
@@ -557,29 +552,29 @@ test('stop only the bots that are not playing, or all of them',()=>{
  assert.equal(manager.route('/api/bots/stopall',{},center).stopped,2);assert.ok(!a.bot.enabled&&!b.bot.enabled);
 });
 
-test('after its hands for this sitting a bot gets up, rests, and another bot takes the seat after a pause',()=>{
+test('rotation: after 80–120 hands a bot gets up, the seat stays empty 7–10 hands, one change at a time, the names that just played go last',()=>{
  const {center,db,t,manager}=world({size:6});
- manager.route('/api/bots/names',{names:'Rota1\nRota2\nRota3\nRota4'},center);
+ manager.route('/api/bots/names',{names:'Rota1\nRota2\nRota3\nRota4\nRota5'},center);
  manager.route('/api/bots/fill',{tableId:'1',emptySeats:3,mode:'play'},center);
  const seated=()=>t.seats.filter(Boolean).map(s=>s.username).sort();assert.deepEqual(seated(),['Rota1','Rota2','Rota3']);
- const a=db.users.find(u=>u.username==='Rota1');a.bot.handTarget=150;a.bot.sitHands=150;
- let now=Date.now()+1000;manager.tick(now);
- assert.deepEqual(seated(),['Rota2','Rota3'],'it got up between hands');
+ const gi=manager.route('/api/bots/guard',{},center);assert.deepEqual([gi.handsMin,gi.handsMax,gi.gapMin,gi.gapMax],[80,120,7,10]);
+ const a=db.users.find(u=>u.username==='Rota1'),b=db.users.find(u=>u.username==='Rota2');
+ a.bot.handTarget=90;a.bot.sitHands=90;b.bot.handTarget=95;b.bot.sitHands=95;
+ let now=Date.now()+180001;manager.tick(now);
+ assert.deepEqual(seated(),['Rota2','Rota3'],'one bot got up, not two at once');
  assert.ok(a.bot.restUntil>=now+20*60000&&a.bot.restUntil<=now+60*60000,'it rests 20–60 minutes');
- const sub=db.users.find(u=>u.username==='Rota4');assert.ok(sub?.bot.enabled,'a new bot from the list takes the seat');
- manager.tick(now+5000);assert.deepEqual(seated(),['Rota2','Rota3'],'not at once');
- manager.tick(now+91000);assert.deepEqual(seated(),['Rota2','Rota3','Rota4'],'after the pause');
- manager.tick(now+120000);assert.ok(!seated().includes('Rota1'),'the resting bot does not come back');
- // nobody free: it keeps playing a few more hands instead of leaving the seat empty
- const b=db.users.find(u=>u.username==='Rota2');manager.route('/api/bots/names',{names:'Rota2\nRota3\nRota4'},center);
- b.bot.handTarget=160;b.bot.sitHands=160;manager.tick(now+130000);assert.ok(seated().includes('Rota2'));assert.ok(b.bot.handTarget>=170&&b.bot.handTarget<=190);
- // few names: a resting bot of the list ends its rest early and takes the seat
- manager.route('/api/bots/names',{names:'Rota1\nRota2\nRota3\nRota4'},center);b.bot.sitHands=b.bot.handTarget;manager.tick(now+140000);
- assert.ok(!seated().includes('Rota2'));assert.ok(!(a.bot.restUntil>now+140000));manager.tick(now+240000);assert.ok(seated().includes('Rota1'));
- const gi=manager.route('/api/bots/guard',{},center);assert.deepEqual([gi.handsMin,gi.handsMax,gi.restMin,gi.restMax],[150,170,20,60]);
+ const gap=db.botGap['1'];assert.ok(gap.until-t.hand>=7&&gap.until-t.hand<=10,'the seat stays empty 7–10 hands');
+ const sub=db.users.find(u=>u.username==='Rota4');assert.ok(sub?.bot.enabled,'the next name of the list takes the seat');
+ manager.tick(now+=60000);assert.deepEqual(seated(),['Rota2','Rota3'],'not before the pause ends');
+ t.hand=gap.until;manager.tick(now+=1000);assert.deepEqual(seated(),['Rota2','Rota3','Rota4'],'after 7–10 hands');
+ // the second bot waits until the new one has sat down
+ manager.tick(now+=1000);assert.ok(seated().includes('Rota2'),'one change at a time');
+ t.hand=gap.until+3;b.bot.sitHands=b.bot.handTarget;manager.tick(now+=1000);assert.ok(!seated().includes('Rota2'),'then the next one gets up');
+ // the next substitute is the name that played longest ago (Rota5 never played; Rota1 just left)
+ assert.ok(db.users.find(u=>u.username==='Rota5')?.bot.enabled,'the names that just left go last');
  assert.throws(()=>manager.route('/api/bots/settings',{handsMin:200,handsMax:150},center),/minimum/);
+ assert.throws(()=>manager.route('/api/bots/settings',{gapMin:12,gapMax:8},center),/Pauza/);
 });
-
 
 test('virtual table bonus is validated, shared, capped and conserved across calls',()=>{
  const {manager,center,engine,t,db,human,total}=world({size:2,random:()=>0});
@@ -702,4 +697,20 @@ test('a real player sitting down does not pull a bot to the table (default)',()=
  assert.equal(manager.route('/api/bots/guard',{},center).joinPlayers,0);
  manager.route('/api/bots/settings',{joinPlayers:1},center);manager.tick(now+=1000);
  assert.ok(t.seats.filter(Boolean).length>1,'with the option on, bots join the player');
+});
+
+
+test('manually removed bots stay off across start-all, refill and replacement pools until explicitly seated',()=>{
+ const {center,db,t,manager}=world({size:6});
+ manager.route('/api/bots/names',{names:'Manual1'},center);
+ manager.route('/api/bots/seat',{tableId:t.id,position:0,name:'Manual1',budget:100,buyin:40},center);
+ const b=db.users.find(u=>u.username==='Manual1');
+ manager.route('/api/bots/status',{id:b.id,enabled:false},center);
+ assert.equal(b.bot.enabled,false);assert.equal(b.bot.manualStop,true);
+ manager.route('/api/bots/startall',{},center);manager.refill(Date.now()+3600000);
+ manager.route('/api/bots/release',{tableId:t.id},center);
+ manager.tick(Date.now()+3600001);
+ assert.equal(b.bot.enabled,false);assert.ok(!t.seats.some(s=>s?.userId===b.id));
+ manager.route('/api/bots/seat',{tableId:t.id,position:0,id:b.id,buyin:40},center);
+ assert.equal(b.bot.enabled,true);assert.ok(!b.bot.manualStop);assert.ok(t.seats.some(s=>s?.userId===b.id));
 });

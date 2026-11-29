@@ -148,7 +148,7 @@ function renderOthers(){
  $('#passForm').classList.toggle('hidden',!!data.signIn?.fromServer);
  renderReturns();
  renderFill();
- const f=$('#limitsForm');if(!f.contains(document.activeElement))for(const k of ['dailyLimit','weeklyLimit','monthlyLimit','maxBB','maxPerTable','clashCapBB','refillMinutes','handsMin','handsMax','restMin','restMax','joinPlayers'])f[k].value=data.guard[k];
+ const f=$('#limitsForm');if(!f.contains(document.activeElement))for(const k of ['dailyLimit','weeklyLimit','monthlyLimit','maxBB','maxPerTable','clashCapBB','refillMinutes','handsMin','handsMax','gapMin','gapMax','restMin','restMax','joinPlayers'])f[k]&&(f[k].value=data.guard[k]);
 }
 $('#limitsForm').onsubmit=async e=>{e.preventDefault();try{await api('bots/settings',Object.fromEntries(new FormData(e.target)));toast('Limitet u ruajtën');await refresh();}catch(err){toast(err.message,true);}};
 

@@ -85,7 +85,8 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const g=db.botGuard??={};
  if(!g.pinReset){for(const u of db.users)if(u.isBot)delete u.bot?.pinned;g.pinReset=1;}
  if(g.start!==undefined&&g.dayStart===undefined){g.dayStart=g.start;delete g.start;}
- for(const [k,v] of Object.entries({returnPercent:0,dailyLimit:5000,weeklyLimit:0,monthlyLimit:0,maxBB:0,maxPerTable:2,clashCapBB:10,refillMinutes:10,handsMin:150,handsMax:170,restMin:20,restMax:60,joinPlayers:0,day:'',dayStart:0,week:'',weekStart:0,month:'',monthStart:0}))g[k]??=v;
+ for(const [k,v] of Object.entries({returnPercent:0,dailyLimit:5000,weeklyLimit:0,monthlyLimit:0,maxBB:0,maxPerTable:2,clashCapBB:10,refillMinutes:10,handsMin:80,handsMax:120,gapMin:7,gapMax:10,restMin:20,restMax:60,joinPlayers:0,day:'',dayStart:0,week:'',weekStart:0,month:'',monthStart:0}))g[k]??=v;
+ if(!g.rot2){if(g.handsMin===150&&g.handsMax===170){g.handsMin=80;g.handsMax=120;}g.rot2=1;}
  const PERIODS=[['day','dailyLimit','daily'],['week','weeklyLimit','weekly'],['month','monthlyLimit','monthly']];
  const tirana=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Tirane',year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
  function keys(now){const day=tirana(now),[y,m,d]=day.split('-').map(Number),wd=(new Date(Date.UTC(y,m-1,d)).getUTCDay()+6)%7,monday=new Date(Date.UTC(y,m-1,d-wd)).toISOString().slice(0,10);return {day,week:monday,month:day.slice(0,7)};}
@@ -106,7 +107,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  function periods(now=Date.now()){
   const k=keys(now);let value=null,changed=false;
   for(const [p,,name] of PERIODS)if(g[p]!==k[p]){value??=houseValue();g[p]=k[p];g[p+'Start']=value;changed=true;
-   for(const b of bots())if(b.bot.error===`House ${name} limit reached`){b.bot.error=null;b.bot.enabled=true;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;}}
+   for(const b of bots())if(b.bot.error===`House ${name} limit reached`){b.bot.error=null;delete b.bot.manualStop;b.bot.enabled=true;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;}}
   if(changed)save();value??=houseValue();
   return {day:value-g.dayStart,week:value-g.weekStart,month:value-g.monthStart};
  }
@@ -136,7 +137,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  // against real players or by a house limit are never touched. No credit is created.
  let lastRefill=Date.now();
  function refill(now=Date.now()){lastRefill=now;if(db.botReclaim)return {bots:0,amount:0};let count=0,total=0;periods();
-  for(const b of bots()){if(seatOf(b))continue;const short=(b.bot.funded||0)-b.balance;if(short<=0)continue;
+  for(const b of bots()){if(b.bot.manualStop||seatOf(b))continue;const short=(b.bot.funded||0)-b.balance;if(short<=0)continue;
    if(!(b.bot.enabled||b.bot.error==='Wallet smaller than the buy-in'))continue;
    const n=Math.min(short,W.credit);if(n<=0)break;W.credit-=n;b.balance+=n;b.bot.baseline+=n;
    audit('BOT_RESTORE',b,n,{auto:true,before:b.balance-n,after:b.balance});
@@ -227,7 +228,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
   const credit={funded:sum('BOT_FUND'),taken:sum('BOT_REFUND'),returned:sum('BOT_RETURN'),restored:rows.filter(x=>x.type==='BOT_RESTORE').reduce((n,x)=>n+(x.amount||0),0)/100};
   const bot=botId?list().find(b=>b.id===botId)||null:null;
   return {...P,bot,opponents,vsPlayers:Math.round(vsPlayers*100)/100,internal:{hands:internal.hands,moved:internal.moved/100},credit,moves};}
- function guardInfo(){const r=periods();return {returnPercent:g.returnPercent,dailyLimit:g.dailyLimit/100,weeklyLimit:g.weeklyLimit/100,monthlyLimit:g.monthlyLimit/100,maxBB:g.maxBB/100,maxPerTable:g.maxPerTable,clashCapBB:g.clashCapBB,refillMinutes:g.refillMinutes,handsMin:g.handsMin,handsMax:g.handsMax,restMin:g.restMin,restMax:g.restMax,joinPlayers:g.joinPlayers?1:0,nextRefill:g.refillMinutes>0?lastRefill+g.refillMinutes*60000:null,today:r.day/100,week:r.week/100,month:r.month/100,day:g.day,
+ function guardInfo(){const r=periods();return {returnPercent:g.returnPercent,dailyLimit:g.dailyLimit/100,weeklyLimit:g.weeklyLimit/100,monthlyLimit:g.monthlyLimit/100,maxBB:g.maxBB/100,maxPerTable:g.maxPerTable,clashCapBB:g.clashCapBB,refillMinutes:g.refillMinutes,handsMin:g.handsMin,handsMax:g.handsMax,gapMin:g.gapMin,gapMax:g.gapMax,restMin:g.restMin,restMax:g.restMax,joinPlayers:g.joinPlayers?1:0,nextRefill:g.refillMinutes>0?lastRefill+g.refillMinutes*60000:null,today:r.day/100,week:r.week/100,month:r.month/100,day:g.day,
   stopped:bots().filter(b=>/^House .* limit reached$/.test(b.bot.error||'')).map(b=>b.bot.error).filter((x,i,a)=>a.indexOf(x)===i)};}
 
  // ---- What bots learn about real players: only public actions, over many hands ----
@@ -250,7 +251,8 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
 
  // ---- Where a bot sits ----
  const humansAt=t=>t.seats.filter(isHuman).length,botsAt=t=>t.seats.filter(s=>s&&!isHuman(s)).length,freeAt=t=>t.seats.filter(s=>!s).length;
- const aloneDeadlines=new WeakMap(),leftAlone=new WeakMap();
+ const MIN_SITTING_MS=180000;
+ const aloneDeadlines=new WeakMap(),leftAlone=new WeakMap(),seatedSince=new WeakMap();
  const crowd=t=>t.seats.length===2?2:Math.ceil(t.seats.length*.67);
  const fillPolicy=t=>db.botFill?.tables?.[t.id];
  const perTable=t=>fillPolicy(t)?Math.max(0,t.seats.length-fillPolicy(t).emptySeats-humansAt(t)):Math.max(1,Math.min(g.maxPerTable||2,t.seats.length===2?2:t.seats.length-1));
@@ -261,8 +263,10 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const holdOf=t=>db.botHold?.[t.id];
  const held=t=>holdOf(t)!==undefined&&botsAt(t)>=holdOf(t);
  function hold(t,n){db.botHold??={};db.botHold[t.id]=Math.max(0,n);}
+ // botGap[table]: after a bot got up, no bot sits there before hand "until" (or "untilTime").
+ const gapOn=t=>{const x=db.botGap?.[t.id];return !!x&&t.hand<x.until&&clock<x.untilTime;};
  let clock=Date.now();
- const canJoin=(t,b)=>!held(t)&&!(b.bot.restUntil>clock)&&!(b.bot.joinAfter>clock)&&// With joinPlayers off (the default) a real player sitting down never pulls a bot to the table: a
+ const canJoin=(t,b)=>!gapOn(t)&&!b.bot.manualStop&&!held(t)&&!(b.bot.restUntil>clock)&&!(b.bot.joinAfter>clock)&&// With joinPlayers off (the default) a real player sitting down never pulls a bot to the table: a
  // bot that left a table because it was alone comes back where bots play (or after a few minutes),
  // and a bot without a fill rule joins only where bots already play, unless it is set to sit and wait.
  (!leftAlone.has(b)||(g.joinPlayers?t.seats.some(Boolean):botsAt(t)>0||clock-leftAlone.get(b)>=180000))&&stakeOk(t,b)&&(fillPolicy(t)?freeAt(t)>fillPolicy(t).emptySeats:((g.joinPlayers?humansAt(t)>=1:botsAt(t)>0)||b.bot.waitForPlayers)&&humansAt(t)<crowd(t)&&freeAt(t)>=(t.seats.length===2?1:2))&&botsAt(t)<perTable(t)&&!t.waitlist?.length&&!t.waitOffer&&b.balance>=buyinFor(b,t);
@@ -324,7 +328,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   const result=periods();for(const [p,limit] of PERIODS)if(g[limit]>0&&result[p]<=-g[limit])fail('Limiti i shtëpisë është arritur');
   // The list's stopped bots first, then names not used yet, then the list's idle bots
   // and last the resting ones (the one resting longest first). Few names still fill what they can.
-  const listed=listPool(Date.now()).map(b=>({name:b.username,b})),fresh=(db.botNames||[]).filter(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase())).map(name=>({name,b:null}));
+  const listed=listPool(Date.now(),true).map(b=>({name:b.username,b})),fresh=(db.botNames||[]).filter(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase())).map(name=>({name,b:null}));
   const pool=[...listed.filter(x=>!x.b.bot.enabled),...fresh,...listed.filter(x=>x.b.bot.enabled)];
   const jobs=[],reports=[];let funding=0,newBots=0;
   for(const t of tables){
@@ -350,8 +354,8 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   for(const job of jobs){const {t,person,budget,topup,config,report}=job;let b=person.b;
    if(!b)b=create(u,person.name,budget,config,true);
    else{if(topup){W.credit-=topup;b.balance+=topup;b.bot.funded+=topup;audit('BOT_FUND',b,topup,{from:'cenb'});}configure(b,config);}
-   b.bot.enabled=true;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;b.bot.error=null;delete b.bot.restUntil;delete b.bot.joinAfter;b.bot.sitHands=0;b.bot.handTarget=null;
-   engine.sit(t,b,t.seats.findIndex(s=>!s),config.buyin,[...runtime.values()]);
+   delete b.bot.manualStop;b.bot.enabled=true;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;b.bot.error=null;delete b.bot.restUntil;delete b.bot.joinAfter;b.bot.sitHands=0;b.bot.handTarget=null;
+   engine.sit(t,b,t.seats.findIndex(s=>!s),config.buyin,[...runtime.values()]);seatedSince.set(seatOf(b).s,Date.now());
    if(c.mode==='seat')engine.sitOut(t,b,true);
    audit('BOT_MANAGE',b,0,{enabled:true,fill:true});report.added++;
   }
@@ -385,10 +389,10 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
    if(body.returnPercent!==undefined)next.returnPercent=Number(body.returnPercent);
    if(body.clashCapBB!==undefined&&body.clashCapBB!==''){const n=Number(body.clashCapBB);if(!Number.isInteger(n)||n<0||n>200)fail('Kufiri i përplasjes: 0–200 BB');next.clashCapBB=n;}
    if(body.refillMinutes!==undefined&&body.refillMinutes!==''){const n=Number(body.refillMinutes);if(![0,5,10,15,30,60].includes(n))fail('Rikreditimi automatik: 0, 5, 10, 15, 30 ose 60 minuta');next.refillMinutes=n;}
-   for(const [k,lo,hi,label] of [['handsMin',0,2000,'Duart minimum'],['handsMax',0,2000,'Duart maksimum'],['restMin',1,1440,'Pushimi minimum'],['restMax',1,1440,'Pushimi maksimum']])if(body[k]!==undefined&&body[k]!==''){const n=Number(body[k]);if(!Number.isInteger(n)||n<lo||n>hi)fail(label+': '+lo+'–'+hi);next[k]=n;}
+   for(const [k,lo,hi,label] of [['gapMin',0,100,'Pauza minimum (duar)'],['gapMax',0,100,'Pauza maksimum (duar)'],['handsMin',0,2000,'Duart minimum'],['handsMax',0,2000,'Duart maksimum'],['restMin',1,1440,'Pushimi minimum'],['restMax',1,1440,'Pushimi maksimum']])if(body[k]!==undefined&&body[k]!==''){const n=Number(body[k]);if(!Number.isInteger(n)||n<lo||n>hi)fail(label+': '+lo+'–'+hi);next[k]=n;}
    if(body.joinPlayers!==undefined&&body.joinPlayers!==''){const n=Number(body.joinPlayers);if(![0,1].includes(n))fail('Invalid option');next.joinPlayers=n;}
    const hMin=next.handsMin??g.handsMin,hMax=next.handsMax??g.handsMax,rMin=next.restMin??g.restMin,rMax=next.restMax??g.restMax;
-   if(hMax>0&&hMin>hMax)fail('Duart minimum nuk mund të jenë mbi maksimumin');if(rMin>rMax)fail('Pushimi minimum nuk mund të jetë mbi maksimumin');
+   if(hMax>0&&hMin>hMax)fail('Duart minimum nuk mund të jenë mbi maksimumin');if((next.gapMin??g.gapMin)>(next.gapMax??g.gapMax))fail('Pauza minimum nuk mund të jetë mbi maksimumin');if(rMin>rMax)fail('Pushimi minimum nuk mund të jetë mbi maksimumin');
    Object.assign(g,next);save();return guardInfo();}
   if(p==='/api/bots/create'){const b=create(u,String(body.name||'').trim(),cents(body.budget,'Budget'),body);save();return {ok:true,id:b.id};}
   if(p==='/api/bots/bulk'){const n=Number(body.count);if(!Number.isInteger(n)||n<1||n>20)fail('Make 1–20 bots at a time');const each=cents(body.budget,'Budget');need(each*n);
@@ -429,7 +433,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
     configure(b,{tableId:t.id,buyin:buyin/100,risk,mode,waitForPlayers:true,stopLoss:body.stopLoss??(b.bot.stopLoss||b.balance)/100});}
    else{const name=String(body.name||'').trim()||freshName(),budget=body.budget===undefined||body.budget===''?buyin*2:cents(body.budget,'Budget');if(budget<buyin)fail('The budget must cover the buy-in');
     b=create(u,name,budget,{tableId:t.id,buyin:buyin/100,risk,mode,waitForPlayers:true,stopLoss:body.stopLoss??budget/100,stopWin:body.stopWin??0},true);}
-   b.bot.enabled=true;b.bot.error=null;b.bot.pinned=t.id;engine.sit(t,b,pos,buyin/100,[...runtime.values()]);if(holdOf(t)!==undefined)hold(t,Math.max(holdOf(t),botsAt(t)));b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;if(mode==='seat')engine.sitOut(t,b,true);
+   delete b.bot.manualStop;delete b.bot.joinAfter;delete b.bot.restUntil;b.bot.enabled=true;b.bot.error=null;b.bot.pinned=t.id;engine.sit(t,b,pos,buyin/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,Date.now());if(holdOf(t)!==undefined)hold(t,Math.max(holdOf(t),botsAt(t)));b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;if(mode==='seat')engine.sitOut(t,b,true);
    audit('BOT_MANAGE',b,0,{enabled:true,seat:pos+1,table:t.name});save();return {ok:true,bot:b.username,seat:pos+1,table:t.name};}
   // CENB wallets and the centre: credit in, credit back, profit out.
   if(p==='/api/bots/wallet'){const c=center();if(!c)fail('No center account');const a=String(body.action||'');
@@ -457,8 +461,8 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
    const playerResults={};for(const s of t.seats){if(!s||isBotId(s.userId))continue;playerResults[s.id]=store?.playerLiveResults?.(s.userId,t.id,dayStart(tirana(Date.now())))||null;}
    return {...view,playerResults,bots:info,testSettings:testInfo(t),bonusPlayers:t.seats.filter(s=>s&&!s.sittingOut&&db.users.some(u=>u.id===s.userId&&!u.isBot&&u.role==='USER')).map(s=>({id:s.userId,name:s.username})),maxBuyin:engine.buyinLimits(t).max/100,styles:Object.fromEntries(Object.entries(STYLES).map(([k,v])=>[k,v.label]))};}
   // only:'idle' stops just the bots that are on but not at a table; the ones playing are left alone.
-  if(p==='/api/bots/stopall'){const idle=body.only==='idle';let n=0;for(const b of bots())if(idle?b.bot.enabled&&!seatOf(b):b.bot.enabled||seatOf(b)){stop(b,null,seatOf(b));audit('BOT_MANAGE',b,0,{enabled:false});n++;}save();return {ok:true,stopped:n};}
-  if(p==='/api/bots/startall'){let n=0;for(const b of bots())if(!b.bot.enabled&&!/^House /.test(b.bot.error||'')&&b.balance+(seatOf(b)?.s.stack||0)>0){b.bot.enabled=true;b.bot.error=null;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;audit('BOT_MANAGE',b,0,{enabled:true});n++;}save();return {ok:true,started:n};}
+  if(p==='/api/bots/stopall'){const idle=body.only==='idle';let n=0;for(const b of bots())if(idle?b.bot.enabled&&!seatOf(b):b.bot.enabled||seatOf(b)){b.bot.manualStop=true;delete b.bot.joinAfter;stop(b,null,seatOf(b));audit('BOT_MANAGE',b,0,{enabled:false});n++;}save();return {ok:true,stopped:n};}
+  if(p==='/api/bots/startall'){let n=0;for(const b of bots())if(!b.bot.manualStop&&!b.bot.enabled&&!/^House /.test(b.bot.error||'')&&b.balance+(seatOf(b)?.s.stack||0)>0){b.bot.enabled=true;b.bot.error=null;b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;audit('BOT_MANAGE',b,0,{enabled:true});n++;}save();return {ok:true,started:n};}
   const b=bots().find(x=>x.id===body.id);if(!b)fail('Bot not found',404);
   if(p==='/api/bots/configure'){if(b.bot.enabled||seatOf(b))fail('Stop the bot and let it leave the table before changing it');configure(b,body);audit('BOT_MANAGE',b);}
   // Live, also while it plays: style, mode and limits. It plays its next decision with them.
@@ -475,6 +479,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   else if(p==='/api/bots/status'){if(typeof body.enabled!=='boolean')fail('Invalid status');
    if(body.enabled){if(/^House /.test(b.bot.error||''))fail('The house limit is reached: raise it or wait for the next period');if(b.bot.tableId!=='auto'&&b.balance<b.bot.buyin&&!seatOf(b))fail('The bot wallet is smaller than its buy-in');b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;}
    if(body.enabled){const t=b.bot.tableId!=='auto'&&runtime.get(b.bot.tableId);if(t&&holdOf(t)!==undefined&&!seatOf(b))hold(t,Math.max(holdOf(t),botsAt(t)+1));}
+   if(body.enabled)delete b.bot.manualStop;else{b.bot.manualStop=true;delete b.bot.joinAfter;}
    b.bot.enabled=body.enabled;b.bot.error=null;if(!body.enabled){const at=seatOf(b);if(at){const n=botsAt(at.t)-1;hold(at.t,holdOf(at.t)===undefined?n:Math.min(holdOf(at.t),n));engine.leave(at.t,b);}}audit('BOT_MANAGE',b,0,{enabled:body.enabled});}
   else if(p==='/api/bots/topup'){const n=body.amount===undefined&&body.toTable?0:cents(body.amount,'Amount'),at=seatOf(b);
    if(n){need(n);W.credit-=n;b.balance+=n;b.bot.funded+=n;b.bot.baseline+=n;audit('BOT_FUND',b,n,{from:'cenb'});}
@@ -526,32 +531,38 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
  const drawHands=()=>{const lo=Math.min(g.handsMin,g.handsMax),hi=Math.max(g.handsMin,g.handsMax);return lo+Math.floor(random()*(hi-lo+1));};
  const pause=(lo,hi)=>Math.round((lo+random()*(hi-lo))*1000);
  function rotate(b,at,now){const {t}=at,hands=b.bot.sitHands||0;
+  // One change at a time at a table: the next bot gets up only 3 hands after the last pause ended
+  // (the new bot has sat down); until then it keeps playing.
+  const last=db.botGap?.[t.id];if(last&&t.hand<last.until+3&&now<last.untilTime+15*60000){b.bot.handTarget=hands+1;return false;}
   // Nobody free to take the seat: it plays a few more hands rather than leave the seat empty.
   if(!substitute(t,b,now)){b.bot.handTarget=hands+10+Math.floor(random()*21);return false;}
-  engine.leave(t,b);delete b.bot.pinned;b.bot.sitHands=0;b.bot.handTarget=null;
+  engine.leave(t,b);delete b.bot.pinned;b.bot.sitHands=0;b.bot.handTarget=null;b.bot.lastLeft=now;
+  const lo=Math.min(g.gapMin,g.gapMax),hi=Math.max(g.gapMin,g.gapMax),gap=lo+Math.floor(random()*(hi-lo+1));db.botGap??={};db.botGap[t.id]={until:t.hand+gap,untilTime:now+10*60000};
   b.bot.restUntil=now+pause(g.restMin*60,g.restMax*60);
-  audit('BOT_MANAGE',b,0,{rest:true,hands,table:t.name,until:b.bot.restUntil});
+  audit('BOT_MANAGE',b,0,{rest:true,hands,table:t.name,hand:t.hand,until:b.bot.restUntil});
   save();return true;}
  // Who takes the seat: a bot of this table (or an automatic one) that is free and rested; otherwise a
  // new bot from the name list, set up like the one that left and funded from the CENB wallet.
  // The list's bots that can be used now: not at a table, not stopped by a house limit; the stopped
  // ones first, then the idle ones, then the resting ones (the one resting longest first).
- function listPool(now){const names=new Set((db.botNames||[]).map(n=>n.toLowerCase()));
+ function listPool(now,includeManual=false){const names=new Set((db.botNames||[]).map(n=>n.toLowerCase()));
   const rank=b=>!b.bot.enabled?0:!(b.bot.restUntil>now)?1:2;
-  return bots().filter(b=>names.has(b.username.toLowerCase())&&!seatOf(b)&&!/^House /.test(b.bot.error||'')).sort((a,b)=>rank(a)-rank(b)||(a.bot.restUntil||0)-(b.bot.restUntil||0));}
+  // Within each group, the bot that played longest ago comes first: the names that just left go last.
+  return bots().filter(b=>names.has(b.username.toLowerCase())&&(includeManual||!b.bot.manualStop)&&!seatOf(b)&&!/^House /.test(b.bot.error||'')).sort((a,b)=>rank(a)-rank(b)||(a.bot.lastLeft||0)-(b.bot.lastLeft||0));}
  function substitute(t,old,now){
   // A bot already on its way to a seat (joinAfter) is not counted twice: one substitute per seat.
-  const ready=bots().filter(x=>x!==old&&x.bot.enabled&&!seatOf(x)&&!(x.bot.restUntil>now)&&!(x.bot.joinAfter>now)&&!x.bot.error&&(x.bot.tableId===t.id||x.bot.tableId==='auto'));
-  if(ready.length){ready[0].bot.joinAfter=now+pause(20,90);return ready[0];}
+  const reserved=x=>x.bot.subUntil>now,byLast=(a,b)=>(a.bot.lastLeft||0)-(b.bot.lastLeft||0);
+  const ready=bots().filter(x=>x!==old&&!x.bot.manualStop&&x.bot.enabled&&!seatOf(x)&&!(x.bot.restUntil>now)&&!reserved(x)&&!x.bot.error&&(x.bot.tableId===t.id||x.bot.tableId==='auto')).sort(byLast);
+  if(ready.length){ready[0].bot.subUntil=now+15*60000;return ready[0];}
   if(old.bot.tableId!==t.id||db.botReclaim)return null;
   const name=(db.botNames||[]).find(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase()));const c=center();
   const budget=Math.max(old.bot.buyin||0,old.bot.funded||0);if(name&&(!c||!budget||budget>W.credit||bots().length>=MAX_BOTS))return null;
-  if(!name){const x=listPool(now).find(x=>x!==old&&!(x.bot.joinAfter>now));if(!x)return null;
+  if(!name){const x=listPool(now).find(x=>x!==old&&!reserved(x));if(!x)return null;
    try{const missing=Math.max(0,(old.bot.buyin||0)-x.balance);if(missing>W.credit)return null;if(missing){W.credit-=missing;x.balance+=missing;x.bot.funded=(x.bot.funded||0)+missing;audit('BOT_FUND',x,missing,{from:'cenb'});}
     configure(x,{tableId:t.id,buyin:old.bot.buyin/100,stopLoss:old.bot.stopLoss/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:old.bot.waitForPlayers,mode:old.bot.mode,risk:x.bot.risk||'medium',botClash:old.bot.botClash||'balanced'});
-    x.bot.enabled=true;delete x.bot.restUntil;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.joinAfter=now+pause(20,90);audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
+    x.bot.enabled=true;delete x.bot.restUntil;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
   try{const x=create(c,name,budget,{tableId:t.id,buyin:old.bot.buyin/100,stopLoss:old.bot.stopLoss/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:old.bot.waitForPlayers,mode:old.bot.mode,risk:['low','medium','high'][Math.floor(random()*3)],botClash:old.bot.botClash||'balanced'},true);
-   x.bot.enabled=true;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=0;x.bot.joinAfter=now+pause(20,90);audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
+   x.bot.enabled=true;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;}catch{return null;}}
  function chipsToTable(b,at){const want=b.bot.addChips;delete b.bot.addChips;
   const n=Math.min(want,b.balance,engine.buyinLimits(at.t).max-at.s.stack);
   if(n>0)try{engine.rebuy(at.t,b,n/100);return n;}catch{}save();return 0;}
@@ -565,11 +576,12 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   for(const [p,limit,name] of PERIODS)if(g[limit]>0&&r[p]<=-g[limit])for(const b of bots())if(b.bot.enabled)stop(b,`House ${name} limit reached`,seatOf(b));
   for(const t of runtime.values())if(t.seats.some(Boolean))observe(t);
   for(const b of bots()){
-   let at=seatOf(b);if(at)at.s.lastSeen=now;
+   let at=seatOf(b);if(at){at.s.lastSeen=now;if(!seatedSince.has(at.s))seatedSince.set(at.s,now);}
    if(b.bot.addChips&&at&&(!LIVE.includes(at.t.phase)||!at.s.inHand))chipsToTable(b,at);
    // A seat kept by hand is given up once the bot is no longer at that table.
    if(!at&&b.bot.pinned){delete b.bot.pinned;save();}
    if(!at&&b.bot.sitHands){b.bot.sitHands=0;b.bot.handTarget=null;}
+   if(at&&b.bot.subUntil)delete b.bot.subUntil;
    if(!b.bot.enabled)continue;
    try{
     const between=at&&(!LIVE.includes(at.t.phase)||!at.s.inHand),session=sessionOf(b);
@@ -577,20 +589,21 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
      if(b.bot.stopWin>0&&session>=b.bot.stopWin){stop(b,'Win limit reached',at);continue;}
      if(-vsPlayers(b)>=b.bot.stopLoss){stop(b,'Loss limit reached',at);continue;}
      if(at.t.seats.filter(Boolean).length===1){
-      if(!aloneDeadlines.has(at.s))aloneDeadlines.set(at.s,now+3000+random()*2000);
-      if(now>=aloneDeadlines.get(at.s)){engine.leave(at.t,b);leftAlone.set(b,now);save();}
+      if(!aloneDeadlines.has(at.s))aloneDeadlines.set(at.s,now+MIN_SITTING_MS);
+      if(now>=aloneDeadlines.get(at.s)){leftAlone.set(b,now);stop(b,null,at);}
       continue;
      }
      aloneDeadlines.delete(at.s);
      topUp(b,at);
-     if(g.handsMax>0&&b.bot.mode!=='seat'){b.bot.handTarget??=drawHands();if((b.bot.sitHands||0)>=b.bot.handTarget&&rotate(b,at,now))continue;}
-     if(shouldLeave(at.t,b,at.s)){engine.leave(at.t,b);save();continue;}}
+     if(now-seatedSince.get(at.s)>=MIN_SITTING_MS&&g.handsMax>0&&b.bot.mode!=='seat'){b.bot.handTarget??=drawHands();if((b.bot.sitHands||0)>=b.bot.handTarget&&rotate(b,at,now))continue;}
+     const urgent=at.t.waitlist?.length||at.t.waitOffer||humansAt(at.t)>=crowd(at.t)||(humansAt(at.t)>0&&!freeAt(at.t))||botsAt(at.t)>perTable(at.t)||at.s.stack<at.t.bb||at.s.rebuyDeadline||!stakeOk(at.t,b);
+     if((urgent||now-seatedSince.get(at.s)>=MIN_SITTING_MS)&&shouldLeave(at.t,b,at.s)){stop(b,null,at);continue;}}
     if(!at){
      if(-vsPlayers(b)>=b.bot.stopLoss){stop(b,'Loss limit reached');continue;}
      let t;if(b.bot.tableId==='auto')t=pickTable(b);else{t=runtime.get(b.bot.tableId);if(!t){stop(b,'Table removed');continue;}if(!canJoin(t,b)){if(b.balance<buyinFor(b,t))stop(b,'Wallet smaller than the buy-in');continue;}}
      if(!t)continue;
      const free=t.seats.map((s,i)=>s?-1:i).filter(i=>i>=0);
-     engine.sit(t,b,free[Math.floor(random()*free.length)],buyinFor(b,t)/100,[...runtime.values()]);
+     engine.sit(t,b,free[Math.floor(random()*free.length)],buyinFor(b,t)/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,now);
      // Seat only: sits out at once, before any hand can deal it in, so it never pays a blind.
      if(b.bot.mode==='seat')engine.sitOut(t,b,true);save();continue;}
     if(b.bot.mode==='seat'){if(!at.s.sittingOut)engine.sitOut(at.t,b,true);at.s.sitOutSince=now;if(!(LIVE.includes(at.t.phase)&&at.t.seats[at.t.turn]===at.s))continue;}
