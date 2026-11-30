@@ -435,7 +435,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
     configure(b,{tableId:t.id,buyin:buyin/100,risk,mode,waitForPlayers:true,stopLoss:body.stopLoss??(b.bot.stopLoss||b.balance)/100});}
    else{const name=String(body.name||'').trim()||freshName(),budget=body.budget===undefined||body.budget===''?buyin*2:cents(body.budget,'Budget');if(budget<buyin)fail('The budget must cover the buy-in');
     b=create(u,name,budget,{tableId:t.id,buyin:buyin/100,risk,mode,waitForPlayers:true,stopLoss:body.stopLoss??budget/100,stopWin:body.stopWin??0},true);}
-   delete b.bot.manualStop;delete b.bot.joinAfter;delete b.bot.restUntil;b.bot.enabled=true;b.bot.error=null;b.bot.pinned=t.id;engine.sit(t,b,pos,buyin/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,Date.now());if(holdOf(t)!==undefined)hold(t,Math.max(holdOf(t),botsAt(t)));b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;if(mode==='seat')engine.sitOut(t,b,true);
+   delete b.bot.manualStop;delete b.bot.joinAfter;delete b.bot.restUntil;b.bot.enabled=true;b.bot.error=null;b.bot.pinned=t.id;b.bot.sitHands=0;b.bot.handTarget=null;engine.sit(t,b,pos,buyin/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,Date.now());if(holdOf(t)!==undefined)hold(t,Math.max(holdOf(t),botsAt(t)));b.bot.baseline=equity(b);b.bot.rakeBase=rakeOf(b.id);b.bot.clashBase=b.bot.clash||0;if(mode==='seat')engine.sitOut(t,b,true);
    audit('BOT_MANAGE',b,0,{enabled:true,seat:pos+1,table:t.name});save();return {ok:true,bot:b.username,seat:pos+1,table:t.name};}
   // CENB wallets and the centre: credit in, credit back, profit out.
   if(p==='/api/bots/wallet'){const c=center();if(!c)fail('No center account');const a=String(body.action||'');
@@ -528,16 +528,20 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
    if(pull>0){periods();W.credit-=pull;b.balance+=pull;b.bot.baseline+=pull;audit('BOT_RESTORE',b,pull,{auto:true,atTable:t.id,before:b.balance-pull,after:b.balance});}}
   const n=Math.min(want,b.balance);if(n<=0||s.stack+n<t.bb)return 0;
   try{engine.rebuy(t,b,n/100);save();return n;}catch{return 0;}}
- // ---- Hands per sitting, like a person: after 150–170 hands (each bot draws its own number) the bot
+ // ---- Hands per sitting, like a person: after 80–120 hands (each bot draws its own number) the bot
  // gets up between hands and rests for a while; another bot takes the seat after a short pause.
  const drawHands=()=>{const lo=Math.min(g.handsMin,g.handsMax),hi=Math.max(g.handsMin,g.handsMax);return lo+Math.floor(random()*(hi-lo+1));};
+ // The hard limit: no bot plays more than the maximum in one sitting (a few hands more only while the
+ // previous change at the same table finishes).
+ const handsCap=()=>Math.max(g.handsMin,g.handsMax),WAIT_TURN=15;
  const pause=(lo,hi)=>Math.round((lo+random()*(hi-lo))*1000);
  function rotate(b,at,now){const {t}=at,hands=b.bot.sitHands||0;
   // One change at a time at a table: the next bot gets up only 3 hands after the last pause ended
   // (the new bot has sat down); until then it keeps playing.
-  const last=db.botGap?.[t.id];if(last&&t.hand<last.until+3&&now<last.untilTime+15*60000){b.bot.handTarget=hands+1;return false;}
-  // Nobody free to take the seat: it plays a few more hands rather than leave the seat empty.
-  if(!substitute(t,b,now)){b.bot.handTarget=hands+10+Math.floor(random()*21);return false;}
+  const last=db.botGap?.[t.id];if(last&&t.hand<last.until+3&&now<last.untilTime+15*60000&&hands<handsCap()+WAIT_TURN){b.bot.handTarget=hands+1;return false;}
+  // Nobody free to take the seat: it looks again every few hands, but only up to the maximum; at the
+  // maximum it gets up anyway and the seat waits for the next free bot.
+  if(!substitute(t,b,now)&&hands<handsCap()){b.bot.handTarget=Math.min(handsCap(),hands+3+Math.floor(random()*3));return false;}
   engine.leave(t,b);delete b.bot.pinned;b.bot.sitHands=0;b.bot.handTarget=null;b.bot.lastLeft=now;
   const lo=Math.min(g.gapMin,g.gapMax),hi=Math.max(g.gapMin,g.gapMax),gap=lo+Math.floor(random()*(hi-lo+1));db.botGap??={};db.botGap[t.id]={until:t.hand+gap,untilTime:now+10*60000};
   b.bot.restUntil=now+pause(g.restMin*60,g.restMax*60);
@@ -599,7 +603,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
      }
      aloneDeadlines.delete(at.s);
      topUp(b,at);
-     if(now-seatedSince.get(at.s)>=MIN_SITTING_MS&&g.handsMax>0&&b.bot.mode!=='seat'){b.bot.handTarget??=drawHands();if((b.bot.sitHands||0)>=b.bot.handTarget&&rotate(b,at,now))continue;}
+     if(now-seatedSince.get(at.s)>=MIN_SITTING_MS&&g.handsMax>0&&b.bot.mode!=='seat'){if(!(b.bot.handTarget>0)||b.bot.handTarget>handsCap()+WAIT_TURN)b.bot.handTarget=drawHands();if((b.bot.sitHands||0)>=b.bot.handTarget&&rotate(b,at,now))continue;}
      const urgent=at.t.waitlist?.length||at.t.waitOffer||humansAt(at.t)>=crowd(at.t)||(humansAt(at.t)>0&&!freeAt(at.t))||botsAt(at.t)>perTable(at.t)||at.s.stack<at.t.bb||at.s.rebuyDeadline||!stakeOk(at.t,b);
      if((urgent||now-seatedSince.get(at.s)>=MIN_SITTING_MS)&&shouldLeave(at.t,b,at.s)){stop(b,null,at);continue;}}
     if(!at){
@@ -607,7 +611,7 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
      let t;if(b.bot.tableId==='auto')t=pickTable(b);else{t=runtime.get(b.bot.tableId);if(!t){stop(b,'Table removed');continue;}if(!canJoin(t,b)){if(b.balance<buyinFor(b,t))stop(b,'Wallet smaller than the buy-in');continue;}}
      if(!t)continue;
      const free=t.seats.map((s,i)=>s?-1:i).filter(i=>i>=0);
-     engine.sit(t,b,free[Math.floor(random()*free.length)],buyinFor(b,t)/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,now);
+     b.bot.sitHands=0;b.bot.handTarget=null;engine.sit(t,b,free[Math.floor(random()*free.length)],buyinFor(b,t)/100,[...runtime.values()]);seatedSince.set(seatOf(b).s,now);
      // Seat only: sits out at once, before any hand can deal it in, so it never pays a blind.
      if(b.bot.mode==='seat')engine.sitOut(t,b,true);save();continue;}
     if(b.bot.mode==='seat'){if(!at.s.sittingOut)engine.sitOut(at.t,b,true);at.s.sitOutSince=now;if(!(LIVE.includes(at.t.phase)&&at.t.seats[at.t.turn]===at.s))continue;}

@@ -576,6 +576,23 @@ test('rotation: after 80–120 hands a bot gets up, the seat stays empty 7–10 
  assert.throws(()=>manager.route('/api/bots/settings',{gapMin:12,gapMax:8},center),/Pauza/);
 });
 
+test('rotation: with nobody free to take the seat a bot still gets up at the maximum (120 hands); an old longer target is redrawn',()=>{
+ const {center,db,t,manager}=world({size:6});
+ manager.route('/api/bots/names',{names:'Solo1\nSolo2\nSolo3'},center);
+ manager.route('/api/bots/fill',{tableId:'1',emptySeats:3,mode:'play'},center);
+ const seated=()=>t.seats.filter(Boolean).map(s=>s.username).sort();assert.deepEqual(seated(),['Solo1','Solo2','Solo3']);
+ const a=db.users.find(u=>u.username==='Solo1'),b=db.users.find(u=>u.username==='Solo2');
+ a.bot.handTarget=90;a.bot.sitHands=90;let now=Date.now()+180001;manager.tick(now);
+ assert.ok(seated().includes('Solo1'),'no substitute yet: it looks again a few hands later');
+ assert.ok(a.bot.handTarget>90&&a.bot.handTarget<=120,'never beyond the maximum');
+ a.bot.sitHands=120;manager.tick(now+=1000);
+ assert.ok(!seated().includes('Solo1'),'at 120 hands it gets up even with nobody to take the seat');
+ assert.ok(a.bot.restUntil>now,'and rests');
+ // a target left from older settings (150–170) is drawn again within 80–120
+ b.bot.handTarget=165;b.bot.sitHands=13;delete db.botGap['1'];manager.tick(now+=1000);
+ assert.ok(b.bot.handTarget>=80&&b.bot.handTarget<=120);
+});
+
 test('virtual table bonus is validated, shared, capped and conserved across calls',()=>{
  const {manager,center,engine,t,db,human,total}=world({size:2,random:()=>0});
  manager.route('/api/bots/create',{name:'BonusTester',budget:500,tableId:'1',buyin:100,stopLoss:500},center);
