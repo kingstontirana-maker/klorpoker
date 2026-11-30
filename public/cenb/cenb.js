@@ -252,7 +252,7 @@ $('#seatForm').addEventListener('submit',async e=>{e.preventDefault();if(!seatPi
 let botPick=null;
 $('#seatTables').addEventListener('click',e=>{const c=e.target.closest('[data-bot]');if(!c||!c.dataset.bot)return;const t=seatData.tables.find(x=>x.id===c.dataset.botTable),s=t?.seats.find(x=>x?.id===c.dataset.bot);if(!s)return;botPick={id:s.id,name:s.name};
  const b=(data?.bots||[]).find(x=>x.id===s.id);$('#botDlgName').textContent=s.name;
- $('#botDlgInfo').textContent=t.name+' · vendi '+(s.p+1)+' · chips '+eur(s.stack)+(b?' · portofoli '+eur(b.balance)+' · '+b.hands+' duar':'')+(s.leaving||!s.on?' · tashmë i ndalur, ngrihet pas dorës':'');
+ $('#botDlgInfo').textContent=t.name+' · vendi '+(s.p+1)+' · chips '+eur(s.stack)+(b?' · portofoli '+eur(b.balance)+' · '+seatHands(b):'')+(s.leaving||!s.on?' · tashmë i ndalur, ngrihet pas dorës':'');
  $('#botDlgStop').disabled=!s.on&&!!s.leaving;$('#botDialog').showModal();});
 $('#botDlgClose').onclick=()=>$('#botDialog').close();
 $('#botDlgStop').onclick=async()=>{if(!botPick)return;const btn=$('#botDlgStop');btn.disabled=true;try{await api('bots/status',{id:botPick.id,enabled:false});$('#botDialog').close();toast(botPick.name+' u ndal · ngrihet sapo të mbarojë dora');await loadSeats(true);refresh();}catch(err){toast(err.message,true);}finally{btn.disabled=false;}};
@@ -334,6 +334,8 @@ async function pollLive(){if(!live.id||live.busy||document.hidden)return;live.bu
   if(live.want){const s=v.seats.find(x=>x&&v.bots[x.id]?.id===live.want);if(s)live.pick=s.id;live.want=null;}
   renderLive();}catch(err){toast(err.message,true);if(/not found/i.test(err.message))$('#liveDialog').close();}finally{live.busy=false;}}
 // What CENB won (+) or lost (−) against this player, without the player's rake.
+// Hands since the bot sat at this table (not its total), with the number after which it gets up.
+const seatHands=b=>(b.sitHands||0)+' duar në këtë tavolinë'+(b.handTarget?' (ngrihet te '+b.handTarget+')':'');
 function playerResultMarkup(r){return r?'<span class="lrNet">CENB '+signed(r.net)+'</span><span>Mori <b>'+eur(r.took)+'</b></span><span>Dha <b>'+eur(r.gave)+'</b></span><small>'+r.hands+' duar me bota</small>':'<span>Pa të dhëna ende.</span>';}
 let liveResultPlayer=null;
 function renderPlayerResult(){const s=live.v?.seats.find(s=>s?.id===liveResultPlayer);if(!s)return;$('#playerResultName').textContent=s.username;$('#playerResultBody').innerHTML=playerResultMarkup(live.v.playerResults?.[s.id]?.today);}
@@ -365,7 +367,7 @@ function renderLive(){const v=live.v;if(!v)return;const n=v.seats.length;
 function renderLiveCtrl(){if(live.settings){renderLiveSettings();return;}const v=live.v,s=v?.seats.find(x=>x&&x.id===live.pick),b=s&&v.bots[s.id];const box=$('#liveCtrl');
  if(!b){live.formFor=null;box.innerHTML='<p class="muted">Shtyp një bot në tavolinë për ta kontrolluar: kredi, stili, limitet.</p>';return;}
  const info='<div class="lInfo"><h3>'+safe(s.username)+' <span class="pill '+(b.enabled?'on':'')+'">'+(b.enabled?'luan':'i ndalur')+'</span></h3>'
-  +'<div class="lStats"><div><small>Portofoli</small><b>'+eur(b.balance)+'</b></div><div><small>Chips në tavolinë</small><b>'+eur(s.stack)+'</b></div><div><small>Kjo seancë</small>'+signed(b.session)+'</div><div><small>Duar</small><b>'+b.hands+'</b></div></div>'
+  +'<div class="lStats"><div><small>Portofoli</small><b>'+eur(b.balance)+'</b></div><div><small>Chips në tavolinë</small><b>'+eur(s.stack)+'</b></div><div><small>Kjo seancë</small>'+signed(b.session)+'</div><div><small>Duar në këtë tavolinë</small><b>'+(b.sitHands||0)+(b.handTarget?' <i class="muted">/ '+b.handTarget+'</i>':'')+'</b></div></div>'
   +(b.addChips>0?'<p class="lNote">'+eur(b.addChips)+' presin të shkojnë në tavolinë sapo të mbarojë dora.</p>':'')+(b.error?'<p class="lNote bad">'+safe(b.error)+'</p>':'')+'</div>';
  const formAlive=live.formFor===s.id&&box.querySelector('form');
  if(formAlive){box.querySelector('.lInfo').outerHTML=info;return;}

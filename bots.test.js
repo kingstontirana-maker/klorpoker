@@ -593,6 +593,22 @@ test('rotation: with nobody free to take the seat a bot still gets up at the max
  assert.ok(b.bot.handTarget>=80&&b.bot.handTarget<=120);
 });
 
+test('rotation always happens: with no active bot free, a bot stopped by hand is started and funded to take the seat',()=>{
+ const {center,db,t,manager}=world({size:6});
+ manager.route('/api/bots/names',{names:'Keep1\nKeep2\nKeep3'},center);
+ manager.route('/api/bots/fill',{tableId:'1',emptySeats:3,mode:'play'},center);
+ const seated=()=>t.seats.filter(Boolean).map(s=>s.username).sort();
+ manager.route('/api/bots/create',{name:'Spare1',budget:20,tableId:'1',buyin:20,stopLoss:100},center);const spare=db.users.find(u=>u.username==='Spare1');
+ spare.bot.enabled=false;spare.bot.manualStop=true;const before=spare.balance;
+ const a=t.seats.filter(Boolean).map(s=>db.users.find(u=>u.id===s.userId))[0];
+ assert.ok(!seated().includes('Spare1'));
+ a.bot.handTarget=90;a.bot.sitHands=90;let now=Date.now()+180001;manager.tick(now);
+ assert.ok(!seated().includes(a.username),'the bot got up at its target');
+ assert.ok(spare.bot.enabled&&!spare.bot.manualStop,'the stopped bot was started by the rotation');
+ assert.ok(spare.balance>=before);
+ t.hand=db.botGap['1'].until;manager.tick(now+=1000);assert.ok(seated().includes('Spare1'),'and sits after the pause');
+});
+
 test('virtual table bonus is validated, shared, capped and conserved across calls',()=>{
  const {manager,center,engine,t,db,human,total}=world({size:2,random:()=>0});
  manager.route('/api/bots/create',{name:'BonusTester',budget:500,tableId:'1',buyin:100,stopLoss:500},center);

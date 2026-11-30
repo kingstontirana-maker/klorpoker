@@ -562,13 +562,17 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   if(ready.length){ready[0].bot.subUntil=now+15*60000;return ready[0];}
   if(db.botReclaim)return null;
   const buyin=old.bot.tableId==='auto'?buyinFor(old,t):(old.bot.buyin||buyinFor(old,t)),config=risk=>({tableId:t.id,buyin:buyin/100,stopLoss:(old.bot.stopLoss||buyin*2)/100,stopWin:(old.bot.stopWin||0)/100,waitForPlayers:true,mode:old.bot.mode||'play',risk,botClash:old.bot.botClash||'balanced'});
-  const start=x=>{x.bot.enabled=true;delete x.bot.restUntil;x.bot.error=null;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;};
+  const start=x=>{x.bot.enabled=true;delete x.bot.restUntil;delete x.bot.manualStop;delete x.bot.joinAfter;leftAlone.delete(x);x.bot.error=null;x.bot.baseline=equity(x);x.bot.rakeBase=rakeOf(x.id);x.bot.clashBase=x.bot.clash||0;x.bot.subUntil=now+15*60000;audit('BOT_MANAGE',x,0,{enabled:true,substitute:old.username,table:t.name});return x;};
   // 2. A name of the list that never played (a new bot), when the CENB wallet can fund it.
   const name=(db.botNames||[]).find(n=>!db.users.some(x=>x.username.toLowerCase()===n.toLowerCase())),c=center(),budget=buyin*2;
   if(name&&c&&budget<=W.credit&&bots().length<MAX_BOTS){try{return start(create(c,name,budget,config(['low','medium','high'][Math.floor(random()*3)]),true));}catch{}}
   // 3. A bot of the list that is not at a table: stopped ones, free ones, then the resting one that left
   //    longest ago (its rest ends early). Only the missing buy-in comes from the CENB wallet.
-  for(const x of listPool(now).filter(x=>x!==old&&!reserved(x))){const missing=Math.max(0,buyin-x.balance);if(missing>W.credit)continue;
+  // 4. The rotation must happen: when none of those is free, the system starts a bot that was stopped by
+  //    hand (first the list's, then any other bot not at a table), funding the missing buy-in.
+  //    Only bots stopped by a house limit are never used.
+  const seen=new Set(),pool=[...listPool(now),...listPool(now,true),...bots().filter(x=>!seatOf(x)&&!/^House /.test(x.bot.error||'')).sort(byLast)].filter(x=>!seen.has(x)&&seen.add(x));
+  for(const x of pool.filter(x=>x!==old&&!reserved(x))){const missing=Math.max(0,buyin-x.balance);if(missing>W.credit)continue;
    try{if(missing){W.credit-=missing;x.balance+=missing;x.bot.funded=(x.bot.funded||0)+missing;audit('BOT_FUND',x,missing,{from:'cenb'});}configure(x,config(x.bot.risk||'medium'));return start(x);}catch{}}
   return null;}
  function chipsToTable(b,at){const want=b.bot.addChips;delete b.bot.addChips;
