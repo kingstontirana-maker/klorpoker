@@ -398,6 +398,21 @@ test('CENB: first-visit setup by the center, its own sign-in and lockout',()=>{
  c.route('password',{current:'a-long-pass-2026',next:'new-long-pass-2027'},token,'3');assert.throws(()=>c.route('overview',{},first.token,'4'),/Sign in/,'other sessions end');
  assert.ok(c.route('login',{username:'boss',password:'new-long-pass-2027'},'','6').token);
  assert.ok(db.cenbLog.some(l=>l.action==='Failed sign-in')&&db.cenbLog.some(l=>l.action==='Created the CENB sign-in'));
+ // The main sign-in adds other CENB users; each signs in with its own password, only a hash is kept.
+ assert.throws(()=>c.route('users/add',{username:'k bot',password:'other-pass-1'},token,'3'),/username/);
+ assert.throws(()=>c.route('users/add',{username:'boss',password:'other-pass-1'},token,'3'),/already exists/);
+ assert.throws(()=>c.route('users/add',{username:'kbot',password:'center-pass-123'},token,'3'),/different from the center/);
+ assert.deepEqual(c.route('users/add',{username:'KBot',password:'other-pass-1'},token,'3').users.map(x=>x.user),['kbot']);
+ assert.ok(!JSON.stringify(db.cenbUsers).includes('other-pass-1'));
+ assert.throws(()=>c.route('login',{username:'kbot',password:'new-long-pass-2027'},'','9'),/Wrong/);
+ const k=c.route('login',{username:'kbot',password:'other-pass-1'},'','9');assert.equal(k.user,'kbot');
+ const ov=c.route('overview',{},k.token,'9');assert.equal(ov.signIn.user,'kbot');assert.equal(ov.signIn.main,false);
+ assert.throws(()=>c.route('users/add',{username:'third',password:'x-pass-1'},k.token,'9'),/Only the main/);
+ c.route('password',{current:'other-pass-1',next:'other-pass-2'},k.token,'9');assert.ok(c.route('login',{username:'boss',password:'new-long-pass-2027'},'','6').token,'the main password is unchanged');
+ assert.ok(c.route('login',{username:'kbot',password:'other-pass-2'},'','9').token);
+ c.route('bots/guard',{},k.token,'9');
+ c.route('users/remove',{username:'kbot'},token,'3');assert.throws(()=>c.route('overview',{},k.token,'9'),/Sign in/,'its sessions end');
+ assert.throws(()=>c.route('login',{username:'kbot',password:'other-pass-2'},'','9'),/Wrong/);
  c.route('logout',{},token,'3');assert.throws(()=>c.route('overview',{},token,'3'),/Sign in/);
  // A password on the server takes precedence over the stored one.
  const e=createCenb({db,bots,save:()=>{},fail,env:{CENB_USER:'Ops',CENB_PASSWORD:'server-side-pass-1'},checkCenter});

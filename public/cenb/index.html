@@ -133,7 +133,12 @@
    <label>Fjalëkalimi aktual<input name="current" type="password" autocomplete="current-password" required></label>
    <label>I riu<input name="next" type="password" autocomplete="new-password" required></label>
    <label>Përsërite<input name="again" type="password" autocomplete="new-password" required></label>
-   <button class="gold">Ndrysho</button></div></form></section>
+   <button class="gold">Ndrysho</button></div></form>
+  <form class="card hidden" id="usersForm"><h2>Përdoruesit e CENB</h2><p>Çdo përdorues hyn me emrin dhe fjalëkalimin e vet. Vetëm hyrja kryesore i shton ose i heq.</p><div class="grid">
+   <label>Emri i përdoruesit<input name="username" autocomplete="off" required pattern="[A-Za-z0-9_]{3,24}"></label>
+   <label>Fjalëkalimi<input name="password" type="password" autocomplete="new-password" required></label>
+   <label>Përsërite<input name="again" type="password" autocomplete="new-password" required></label>
+   <button class="gold">Shto përdoruesin</button></div><div class="tableWrap" id="usersList"></div></form></section>
   <section data-pane="log" class="hidden"><div class="card"><h2>Aktiviteti në CENB</h2><p>Çdo hyrje dhe çdo ndryshim, me adresën nga erdhi.</p><div class="tableWrap" id="logList"></div></div></section>
  </main>
 </div>

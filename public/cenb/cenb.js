@@ -22,6 +22,12 @@ $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginErr').textContent
 $('#setupForm').onsubmit=async e=>{e.preventDefault();$('#setupErr').textContent='';const f=e.target;if(f.password.value!==f.again.value){$('#setupErr').textContent='Fjalëkalimet e reja nuk janë njësoj';return;}
  try{const r=await api('setup',{centerUsername:f.centerUsername.value,centerPassword:f.centerPassword.value,username:f.username.value,password:f.password.value});token=r.token;try{sessionStorage.setItem('cenbToken',token);}catch{}f.reset();toast('Hyrja e CENB u krijua. Përdoruesi: '+r.user);await start();}
  catch(err){$('#setupErr').textContent=err.message;}};
+// Other CENB sign-ins (only the main one sees and manages them).
+function renderUsers(list){$('#usersList').innerHTML=list.length?table(['Përdoruesi','Shtuar','Nga',''],list.map(x=>'<tr><td>'+safe(x.user)+'</td><td>'+new Date(x.at).toLocaleString('en-GB',{timeZone:'Europe/Tirane'})+'</td><td>'+safe(x.by||'')+'</td><td><button type="button" class="small" data-del-user="'+safe(x.user)+'">Hiq</button></td></tr>')):'<p class="muted">Asnjë përdorues tjetër.</p>';
+ $$('[data-del-user]').forEach(b=>b.onclick=async()=>{if(!confirm('Të hiqet '+b.dataset.delUser+' nga CENB?'))return;try{renderUsers((await api('users/remove',{username:b.dataset.delUser})).users);toast('U hoq');}catch(err){toast(err.message,true);}});}
+async function loadUsers(){try{renderUsers((await api('users')).users);}catch{}}
+$('#usersForm').onsubmit=async e=>{e.preventDefault();const f=e.target;if(f.password.value!==f.again.value)return toast('Fjalëkalimet nuk janë njësoj',true);
+ try{const r=await api('users/add',{username:f.username.value,password:f.password.value});f.reset();renderUsers(r.users);toast('Përdoruesi u shtua');}catch(err){toast(err.message,true);}};
 $('#passForm').onsubmit=async e=>{e.preventDefault();const f=e.target;if(f.next.value!==f.again.value)return toast('Fjalëkalimet e reja nuk janë njësoj',true);try{await api('password',{current:f.current.value,next:f.next.value});f.reset();toast('Fjalëkalimi u ndryshua');}catch(err){toast(err.message,true);}};
 async function showSignIn(){try{const s=await fetch('/api/cenb/status',{method:'POST'}).then(r=>r.json());$('#setupForm').classList.toggle('hidden',!s.setup);$('#loginForm').classList.toggle('hidden',!!s.setup);}catch{}}
 $('#logout').onclick=async()=>{try{await api('logout');}catch{}signOut();};
@@ -144,8 +150,8 @@ function renderOthers(){
  $('#playerList').innerHTML=table(['Lojtari','Duar ','VPIP ','PFR ','AF ','Fold ','Stili'],data.players.map(p=>'<tr><td>'+safe(p.name)+'</td>'+num(p.hands)+num(p.vpip+'%')+num(p.pfr+'%')+num(p.af)+num(p.foldToBet+'%')+'<td>'+safe(p.type)+'</td></tr>'),'Botat mësojnë stilin e një lojtari pas 10 duarsh me të.');
  const sq={fold:'Fold',check:'Check',call:'Call',raise:'Raise'},st={preflop:'Preflop',flop:'Flop',turn:'Turn',river:'River'};
  $('#moveList').innerHTML=table(['Kur','Boti','Tavolina','Dora ','Rruga','Veprimi','Shuma ','Poti ','Shanset '],data.decisions.map(d=>'<tr><td>'+ago(d.at)+'</td><td>'+safe(d.bot)+'</td><td>'+safe(d.table)+'</td>'+num('#'+d.hand)+'<td>'+(st[d.street]||d.street)+'</td><td>'+(sq[d.action]||d.action)+'</td>'+num(d.amount!=null?eur(d.amount):'')+num(eur(d.pot))+num(d.equity!=null?d.equity+'%':'—')+'</tr>'),'Asnjë vendim ende.');
- $('#logList').innerHTML=table(['Kur','Veprimi','Detaje','Adresa'],data.log.map(l=>'<tr><td>'+new Date(l.at).toLocaleString('en-GB')+'</td><td>'+safe(l.action)+'</td><td>'+safe(l.detail)+'</td><td class="muted">'+safe(l.ip)+'</td></tr>'),'Asnjë veprim ende.');
- $('#passForm').classList.toggle('hidden',!!data.signIn?.fromServer);
+ $('#logList').innerHTML=table(['Kur','Kush','Veprimi','Detaje','Adresa'],data.log.map(l=>'<tr><td>'+new Date(l.at).toLocaleString('en-GB')+'</td><td>'+safe(l.who||(l.action==='Signed in'?l.detail:'')||'—')+'</td><td>'+safe(l.action)+'</td><td>'+safe(l.detail)+'</td><td class="muted">'+safe(l.ip)+'</td></tr>'),'Asnjë veprim ende.');
+ $('#passForm').classList.toggle('hidden',!!data.signIn?.fromServer);$('#usersForm').classList.toggle('hidden',data.signIn?.main===false);if(data.signIn?.main!==false&&!loadUsers.done){loadUsers.done=true;loadUsers();}
  renderReturns();
  renderFill();
  const f=$('#limitsForm');if(!f.contains(document.activeElement))for(const k of ['dailyLimit','weeklyLimit','monthlyLimit','maxBB','maxPerTable','clashCapBB','refillMinutes','handsMin','handsMax','gapMin','gapMax','restMin','restMax','joinPlayers'])f[k]&&(f[k].value=data.guard[k]);
