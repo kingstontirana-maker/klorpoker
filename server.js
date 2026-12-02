@@ -1,6 +1,7 @@
 import {STAFF,rakeReport,revenueReport,pct,isUnder} from './rake.js';
 import {createBots,workerDecider} from './bots.js';
 import {createCenb,cenbDocument} from './cenb.js';
+import {seoResponse} from './seo.js';
 import {createPayments} from './payments.js';
 import {createCenter,period,dayStart} from './center.js';
 import {openStore} from './store.js';
@@ -429,7 +430,12 @@ export const server=http.createServer(async(req,res)=>{for(const [k,v] of Object
  }if(url.pathname.startsWith('/api/')){let input='';for await(const c of req){input+=c;if(input.length>50_000)fail('Body too large',413);}let body={};try{body=input?JSON.parse(input):{};}catch{fail('Invalid JSON');}const action=url.pathname.slice(5);
  // Saving is failing: nothing new that moves money until it works again. Hands in play finish.
  if(saveFailed&&req.method==='POST'&&PAUSED.test(action)){save();if(saveFailed)fail('Saving is not working right now, so this was not done. Please try again shortly.',503);}
- const audited=req.method==='POST'&&AUDITED.has(action),actor=audited?me((req.headers.authorization||'').replace(/^Bearer /,'')):null,before=actor?auditBefore(action,body):null;const value=action.startsWith('cenb/')?await cenb.route(action.slice(5),body,(req.headers.authorization||'').replace(/^Bearer /,''),clientIp(req)):await route(req,res,url,body);if(actor&&actor.role!=='USER')audit(actor,action,body,req,{...before,...(value?.network?{network:value.network}:{})});res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(value));return;}let name=cenbDocument(req.headers.host,url.pathname)||(url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice(1)));
+ const audited=req.method==='POST'&&AUDITED.has(action),actor=audited?me((req.headers.authorization||'').replace(/^Bearer /,'')):null,before=actor?auditBefore(action,body):null;const value=action.startsWith('cenb/')?await cenb.route(action.slice(5),body,(req.headers.authorization||'').replace(/^Bearer /,''),clientIp(req)):await route(req,res,url,body);if(actor&&actor.role!=='USER')audit(actor,action,body,req,{...before,...(value?.network?{network:value.network}:{})});res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(value));return;}// Search engines: robots.txt, sitemap.xml and the guide pages; the CENB domain is never indexed.
+if(/^cenb\./i.test(String(req.headers.host||'')))res.setHeader('x-robots-tag','noindex, nofollow');
+{const seo=(req.method==='GET'||req.method==='HEAD')&&seoResponse(req.headers.host,url.pathname);if(seo){let out=Buffer.from(seo.body);const h={'content-type':seo.type,'cache-control':'public, max-age=3600','vary':'Accept-Encoding'};
+ if(out.length>1024&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){out=zlib.gzipSync(out,{level:9});h['content-encoding']='gzip';}
+ res.writeHead(200,{...h,'content-length':out.length});res.end(req.method==='HEAD'?undefined:out);return;}}
+let name=cenbDocument(req.headers.host,url.pathname)||(url.pathname==='/'?'index.html':decodeURIComponent(url.pathname.slice(1)));
 let f=path.resolve(ROOT,'public',name);if(!f.startsWith(path.resolve(ROOT,'public')+path.sep))fail('Forbidden',403);let contents=fs.readFileSync(f);
  // Stamp stylesheet and script links with their modification time so phones and
  // browsers always fetch the newest version after a change.
