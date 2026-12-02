@@ -409,3 +409,13 @@ article.bot{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:ce
 #pushBtn.on{border-color:#5ef0a8;color:#5ef0a8}
 @media(prefers-reduced-motion:reduce){.seatAlert,.seatAlert .saIcon{animation:none}}
 @media(max-width:600px){.seatAlert{padding:10px 12px}.seatAlert .saText{font-size:15px;min-width:0;flex-basis:calc(100% - 64px)}.seatAlert button{flex:1}.seatAlert button.saClose{flex:none;width:48px}}
+/* Asking for phone notifications as soon as CENB opens (one tap: browsers allow the question only after a tap) */
+.pushAsk{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px;padding:16px 18px;border-radius:16px;background:linear-gradient(135deg,#123d2a,#0b241a);border:2px solid #5ef0a8;box-shadow:0 0 24px #5ef0a833}
+.pushAsk.hidden{display:none}
+.pushAsk .paIcon{font-size:30px}
+.pushAsk .paText{flex:1;min-width:220px;font-size:15px;line-height:1.4}
+.pushAsk .paText b{display:block;font-size:17px;margin-bottom:2px}
+.pushAsk .paGo{background:#5ef0a8;color:#04140c;border:0;font-weight:800;font-size:16px;border-radius:12px;padding:12px 18px;cursor:pointer}
+.pushAsk .paLater{background:none;border:1px solid #ffffff33;color:inherit;border-radius:12px;padding:10px 14px;cursor:pointer}
+.pushAsk.warn{border-color:#ffb547;background:linear-gradient(135deg,#3d2a12,#24190b);box-shadow:0 0 24px #ffb54733}
+@media(max-width:600px){.pushAsk .paText{min-width:0;flex-basis:calc(100% - 50px)}.pushAsk .paGo{flex:1}}

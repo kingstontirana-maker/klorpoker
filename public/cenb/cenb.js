@@ -471,9 +471,9 @@ const b64key=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((
 const swScope=()=>/^cenb\./.test(location.hostname)?'/':'/cenb/';
 async function swReg(){if(!('serviceWorker' in navigator))return null;return navigator.serviceWorker.register('/cenb/sw.js',{scope:swScope()});}
 async function pushState(){const btn=$('#pushBtn');if(!btn)return;
- if(!('serviceWorker' in navigator)||!('PushManager' in window)){btn.title=/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Shto CENB në Home Screen (Share → Add to Home Screen) dhe hape nga ikona':'Ky shfletues nuk merr njoftime';btn.classList.remove('on');loadDevices();return;}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)){btn.title=/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Shto CENB në Home Screen (Share → Add to Home Screen) dhe hape nga ikona':'Ky shfletues nuk merr njoftime';btn.classList.remove('on');loadDevices();pushAsk(null);return;}
  try{const r=await swReg(),sub=await r.pushManager.getSubscription();btn.classList.toggle('on',!!sub);btn.textContent=sub?'🔔 Njoftimet: ON':'🔔 Njoftimet';
-  if(sub)api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()}).catch(()=>{});loadDevices(sub);}catch{}}
+  if(sub)api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()}).catch(()=>{});loadDevices(sub);pushAsk(sub);}catch{}}
 const deviceName=()=>{const u=navigator.userAgent;return (/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Pajisje')+(matchMedia('(display-mode: standalone)').matches||navigator.standalone?' · nga ikona':' · shfletues');};
 async function mySub(){try{const r=await navigator.serviceWorker?.getRegistration(swScope());return r?await r.pushManager.getSubscription():null;}catch{return null;}}
 async function loadDevices(sub){const box=$('#pushList');if(!box)return;sub??=await mySub();try{const {devices}=await api('push/devices',{endpoint:sub?.endpoint||''});
@@ -486,11 +486,35 @@ $('#pushTest')&&($('#pushTest').onclick=()=>pushTest());$('#pushRefresh')&&($('#
 $('#pushBtn').onclick=async()=>{
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))
   return toast(/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Share → Add to Home Screen, hap CENB nga ikona dhe shtyp sërish 🔔':'Ky shfletues nuk merr njoftime',true);
+ if(Notification.permission==='default'){try{await enablePush();}catch(err){toast(err.message||'Njoftimet nuk u ndezën',true);}return;}
  try{const r=await swReg();await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();
   if(sub&&confirm('Njoftimet janë ON. Dërgo një njoftim prove pas 10 sekondash? Pasi shtyp OK, mbyll ekranin e telefonit.')){await pushTest(sub);return;}
   if(sub&&confirm('Të fiken njoftimet në këtë pajisje?')){await api('push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe();toast('Njoftimet u fikën në këtë pajisje');return pushState();}
-  const perm=await Notification.requestPermission();if(perm!=='granted')return toast('Leja për njoftime nuk u dha. Aktivizoje te cilësimet e telefonit.',true);
-  const {publicKey}=await api('push/key');sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64key(publicKey)});
-  const res=await api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()});toast('Njoftimet u ndezën · '+res.devices+' pajisje');pushState();}
+  if(!sub)await enablePush();}
  catch(err){toast(err.message||'Njoftimet nuk u ndezën',true);}};
 navigator.serviceWorker?.addEventListener('message',e=>{const id=e.data?.openTable;if(id)goTable(id);});
+
+// Turning notifications on (the browser's "Allow" question comes from this tap).
+// The permission is asked first, straight from the tap (iPhone refuses it after any waiting).
+async function enablePush(){const asked=Notification.permission==='granted'?'granted':Notification.requestPermission();
+ const r=await swReg();const perm=await asked;await navigator.serviceWorker.ready;
+ if(perm!=='granted'){toast('Leja për njoftime nuk u dha. Aktivizoje te cilësimet e telefonit.',true);return pushState();}
+ const {publicKey}=await api('push/key');const sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64key(publicKey)});
+ const res=await api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()});toast('Njoftimet u ndezën · '+res.devices+' pajisje');pushState();}
+// As soon as CENB opens on a device without notifications: a card that asks for them (one tap).
+const ASK_KEY='cenbPushAskLater';
+function pushAsk(sub){const box=$('#pushAsk');if(!box)return;const hide=()=>{box.classList.add('hidden');box.innerHTML='';};
+ let later=0;try{later=Number(localStorage.getItem(ASK_KEY))||0;}catch{}
+ if(sub||Date.now()<later)return hide();
+ const ios=/iPhone|iPad/.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ const supported='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+ const show=(html,warn=false)=>{box.className='pushAsk'+(warn?' warn':'');box.innerHTML='<span class="paIcon">🔔</span><div class="paText">'+html+'</div>'+(box.dataset.go?'<button type="button" class="paGo">Ndiz njoftimet</button>':'')+'<button type="button" class="paLater">Më vonë</button>';
+  box.querySelector('.paLater').onclick=()=>{try{localStorage.setItem(ASK_KEY,String(Date.now()+24*3600000));}catch{}hide();};
+  const go=box.querySelector('.paGo');if(go)go.onclick=async()=>{go.disabled=true;try{await enablePush();}catch(err){toast(err.message||'Njoftimet nuk u ndezën',true);}finally{go.disabled=false;}};};
+ box.dataset.go='';
+ if(ios&&!standalone)return show('<b>Njoftime për lojtarët realë në iPhone</b>Shtyp Share ⬆︎ → <b style="display:inline">Add to Home Screen</b>, pastaj hap CENB nga ikona e re dhe shtyp “Ndiz njoftimet”.',true);
+ if(!supported)return hide();
+ if(Notification.permission==='denied')return show('<b>Njoftimet janë të bllokuara në këtë pajisje</b>'+(ios?'Settings → Notifications → CENB → Allow Notifications (dhe Lock Screen).':'Te cilësimet e faqes / aplikacionit: Notifications → Allow, pastaj rihap CENB.'),true);
+ // Already allowed but not on yet (e.g. after reinstalling): turned on without asking again.
+ if(Notification.permission==='granted'&&!pushAsk.tried){pushAsk.tried=true;enablePush().catch(()=>{});return hide();}
+ box.dataset.go='1';show('<b>Ndiz njoftimet në këtë pajisje</b>Merr njoftim në telefon (edhe me ekran të bllokuar) sa herë një lojtar real ulet në tavolinë.');}
