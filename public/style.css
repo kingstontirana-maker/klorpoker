@@ -655,3 +655,11 @@ html{touch-action:manipulation}
  .resDates{display:grid;grid-template-columns:1fr 1fr;gap:8px}.resDates label{display:flex;flex-direction:column;align-items:stretch;min-width:0}.resDates input{width:100%;min-width:0}
  .statCard strong{font-size:22px}
 }
+/* Spectators page */
+.specHead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.specHead .liveDot{width:10px;height:10px;border-radius:50%;background:#5ef0a8;box-shadow:0 0 0 0 #5ef0a888;animation:specPulse 1.6s infinite}
+.specHead .liveDot.off{background:#ff6b6b;animation:none}
+@keyframes specPulse{0%{box-shadow:0 0 0 0 #5ef0a888}70%{box-shadow:0 0 0 10px #5ef0a800}100%{box-shadow:0 0 0 0 #5ef0a800}}
+.specStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.specEmpty{padding:24px 4px}
+@media(max-width:640px){.specStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}

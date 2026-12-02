@@ -255,6 +255,12 @@ if(p==='/api/rake/collect'){roleCheck(u,'CENTER','ADMIN','MANAGER');const child=
  const have=child.rakeWallet||0,n=body.amount===undefined||body.amount===null||body.amount===''?have:money(body.amount);if(!Number.isSafeInteger(n)||n<=0)fail('Invalid amount');if(n>have)fail('The rake wallet holds only €'+clean(have).toFixed(2));
  child.rakeWallet=have-n;u.balance+=n;db.ledger.push({id:uid(),type:'RAKE_COLLECT',from:child.id,to:u.id,amount:n,time:Date.now()});save();publishRake();return {ok:true,amount:clean(n),wallet:clean(child.rakeWallet),balance:clean(u.balance)};}
 if(p==='/api/rake'){roleCheck(u,'CENTER');const value=Number(body.percent);if(!Number.isFinite(value)||value<0||value>15)fail('Rake must be 0–15%');db.rakePercent=value;save();publishRake();return{ok:true};}
+// Spectators (centre only): users who have a table open without a seat at it, right now.
+if(p==='/api/spectators'){roleCheck(u,'CENTER');const now=Date.now(),by=new Map(),seatOf=new Map();for(const t of runtime.values())for(const s of t.seats)if(s)seatOf.set(s.userId,t);
+ for(const sub of tableSubs.values()){const t=runtime.get(sub.tableId);if(!t||t.seats.some(s=>s?.userId===sub.userId))continue;const k=sub.userId+'|'+sub.tableId,x=by.get(k);if(x){x.screens++;x.since=Math.min(x.since,sub.since||now);continue;}
+  const w=db.users.find(x=>x.id===sub.userId);if(!w)continue;const parent=db.users.find(x=>x.id===w.parentId);
+  by.set(k,{userId:w.id,username:w.username,parent:parent?.username||null,balance:clean(w.balance),tableId:t.id,table:t.name,game:t.game||'holdem',sb:clean(t.sb),bb:clean(t.bb),players:t.seats.filter(Boolean).length,seats:t.seats.length,since:sub.since||now,screens:1,seatedAt:seatOf.get(w.id)?.name||null});}
+ return {now,spectators:[...by.values()].sort((a,b)=>a.since-b.since)};}
 if(p==='/api/tables/create'){roleCheck(u,'CENTER');const name=String(body.name||'').trim().slice(0,40),sb=money(body.sb),bb=money(body.bb);if(!name||!Number.isSafeInteger(sb)||!Number.isSafeInteger(bb)||sb<=0||bb<sb*2)fail('Invalid table configuration');if(body.color!==undefined&&!validColor(body.color))fail('Invalid table colour');const game=body.game===undefined?'holdem':String(body.game);if(!GAME_TYPES.includes(game))fail('Invalid game type');const size=body.size===undefined?6:Number(body.size);if(!TABLE_SIZES.includes(size))fail('A table has 2, 4, 5, 6 or 9 seats');const color=validColor(body.color)?body.color.toLowerCase():DEFAULT_COLOR;const id=String(db.nextTable++);db.tables.push({id,name,sb,bb,color,game,size});makeTable(id,name,sb,bb,color,game,size);save();return {id,color,game,size};}
 // The centre can recolour an existing table; players see it on the next update.
 // Edit a table: the name at any time; blinds and game only while it is empty.
@@ -308,7 +314,7 @@ function chatSince(userId,tableId,opening=false){const k=chatKey(userId,tableId)
 setInterval(()=>{const now=Date.now();for(const [k,v] of chatViews)if(v.closedAt&&now-v.closedAt>RECONNECT_GRACE_MS)chatViews.delete(k);},60000).unref();
 function openTableStream(req,res,tableId){const token=(req.headers.authorization||'').replace(/^Bearer /,''),u=me(token);if(!u)fail('Sign in to continue.',401);if(u.role!=='USER')fail('Forbidden',403);const t=runtime.get(tableId);if(!t)fail('Table not found',404);if(!t.seats.some(s=>s?.userId===u.id)&&u.balance<=0)fail(noCredit(u),403);
  res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});
- tableSubs.set(res,{token,userId:u.id,tableId});res.write('data: '+JSON.stringify(engine.snapshot(t,u.id,true,chatSince(u.id,tableId,true)))+'\n\n');
+ tableSubs.set(res,{token,userId:u.id,tableId,since:Date.now()});res.write('data: '+JSON.stringify(engine.snapshot(t,u.id,true,chatSince(u.id,tableId,true)))+'\n\n');
  const beat=setInterval(()=>{try{res.write(': ping\n\n');}catch{}},15000);beat.unref();
  res.on('close',()=>{clearInterval(beat);tableSubs.delete(res);if(![...tableSubs.values()].some(s=>s.userId===u.id&&s.tableId===tableId)){engine.away(t,u,RECONNECT_GRACE_MS);const v=chatViews.get(chatKey(u.id,tableId));if(v)v.closedAt=Date.now();}});}
 // A table that fails is logged once and tried again; the others keep playing. Its chips
