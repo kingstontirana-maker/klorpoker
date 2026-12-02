@@ -663,3 +663,8 @@ html{touch-action:manipulation}
 .specStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .specEmpty{padding:24px 4px}
 @media(max-width:640px){.specStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}
+/* Online now page */
+.onStats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.onStats .onCard{text-align:left;cursor:pointer;font:inherit;color:inherit}
+.onStats .onCard.on{border-color:#5ef0a8;box-shadow:0 0 0 1px #5ef0a8 inset}
+@media(max-width:640px){.onStats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.onStats .onCard:first-child{grid-column:1/-1}}

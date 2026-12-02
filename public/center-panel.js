@@ -18,7 +18,7 @@ export function createCenterPanel({api,fmt,safe,toast,openPanel,roleNames,openHa
  // ---- Menu: eight groups instead of sixteen pages ----
  const GROUPS=[
   {id:'home',label:'Dashboard',icon:'overview',pages:[['overview','Dashboard']]},
-  {id:'people',label:'Users',icon:'users',pages:[['users','All users'],['results','Results'],['accounts','Create & credit']]},
+  {id:'people',label:'Users',icon:'users',pages:[['users','All users'],['online','Online now'],['results','Results'],['accounts','Create & credit']]},
   {id:'money',label:'Reports',icon:'revenue',pages:[['summary','Report'],['rake','Rake wallets'],['history','Credit movements']]},
   {id:'play',label:'Tables',icon:'table',pages:[['tables','Tables'],['inspect','Live'],['spectators','Spectators'],['hands','Hand history']]},
   {id:'pay',label:'Payments',icon:'crypto',pages:[['crypto','Crypto payments']]},
