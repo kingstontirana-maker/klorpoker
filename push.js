@@ -34,7 +34,9 @@ export function vapidHeader(endpoint,keys,subject='https://cenb.suprempoker.com'
  const sig=crypto.sign('sha256',Buffer.from(head+'.'+claims),{key,dsaEncoding:'ieee-p1363'});
  return 'vapid t='+head+'.'+claims+'.'+b64u(sig)+', k='+keys.publicKey;}
 
-// Sends one notification; resolves to the push service's status (404/410: the subscription is gone).
+// Sends one notification; resolves to the push service's answer: its status (404/410: the subscription is
+// gone) and, when refused, its reason.
 export async function sendPush(sub,message,keys,{fetch:f=globalThis.fetch,ttl=3600}={}){
  const res=await f(sub.endpoint,{method:'POST',headers:{'content-encoding':'aes128gcm','content-type':'application/octet-stream',ttl:String(ttl),urgency:'high',authorization:vapidHeader(sub.endpoint,keys)},body:encrypt(JSON.stringify(message),sub.keys)});
- return res.status;}
+ let reason='';if(res.status>=300){try{reason=(await res.text()).slice(0,200);}catch{}}
+ return {status:res.status,reason};}

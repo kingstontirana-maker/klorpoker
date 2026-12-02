@@ -47,6 +47,8 @@ test('CENB: a real player sitting down makes one notice and a phone notification
  assert.equal(sent.length,2);assert.match(sent[0][1].title,/Mario/);assert.match(sent[0][1].url,/table=7/);
  assert.deepEqual(db.cenbPush.map(x=>x.endpoint),['https://fcm.googleapis.com/fcm/send/ok'],'a phone that is gone is removed');
  assert.equal(c.route('overview',{},token,'1').alerts[0].player,'Mario');
+ const dev=c.route('push/devices',{endpoint:'https://fcm.googleapis.com/fcm/send/ok'},token,'1').devices;assert.equal(dev.length,1);assert.equal(dev[0].mine,true);assert.equal(dev[0].last.status,201,'the push service answer is kept');assert.ok(!JSON.stringify(dev).includes('fcm/send/ok'),'the address itself is not shown');
+ assert.deepEqual(c.route('push/test',{endpoint:'https://fcm.googleapis.com/fcm/send/ok',delay:10},token,'1'),{ok:true,scheduled:10});
  t.seats[1]=null;c.scan(4000);t.seats[2]={userId:'h1',username:'Mario'};assert.deepEqual(c.scan(5000),[],'the same player again within 10 minutes: no second notice');
  t.seats[2]=null;c.scan(6000);t.seats[2]={userId:'h1',username:'Mario'};assert.equal(c.scan(5000+600001).length,1);
  assert.deepEqual(await c.route('push/test',{endpoint:'https://fcm.googleapis.com/fcm/send/ok'},token,'1'),{ok:true});

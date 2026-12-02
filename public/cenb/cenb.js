@@ -471,17 +471,26 @@ const b64key=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((
 const swScope=()=>/^cenb\./.test(location.hostname)?'/':'/cenb/';
 async function swReg(){if(!('serviceWorker' in navigator))return null;return navigator.serviceWorker.register('/cenb/sw.js',{scope:swScope()});}
 async function pushState(){const btn=$('#pushBtn');if(!btn)return;
- if(!('serviceWorker' in navigator)||!('PushManager' in window)){btn.title=/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Shto CENB në Home Screen (Share → Add to Home Screen) dhe hape nga ikona':'Ky shfletues nuk merr njoftime';btn.classList.remove('on');return;}
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)){btn.title=/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Shto CENB në Home Screen (Share → Add to Home Screen) dhe hape nga ikona':'Ky shfletues nuk merr njoftime';btn.classList.remove('on');loadDevices();return;}
  try{const r=await swReg(),sub=await r.pushManager.getSubscription();btn.classList.toggle('on',!!sub);btn.textContent=sub?'🔔 Njoftimet: ON':'🔔 Njoftimet';
-  if(sub)api('push/subscribe',{subscription:sub.toJSON()}).catch(()=>{});}catch{}}
+  if(sub)api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()}).catch(()=>{});loadDevices(sub);}catch{}}
+const deviceName=()=>{const u=navigator.userAgent;return (/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Mac/.test(u)?'Mac':'Pajisje')+(matchMedia('(display-mode: standalone)').matches||navigator.standalone?' · nga ikona':' · shfletues');};
+async function mySub(){try{const r=await navigator.serviceWorker?.getRegistration(swScope());return r?await r.pushManager.getSubscription():null;}catch{return null;}}
+async function loadDevices(sub){const box=$('#pushList');if(!box)return;sub??=await mySub();try{const {devices}=await api('push/devices',{endpoint:sub?.endpoint||''});
+ const when=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Europe/Tirane',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+ const st=l=>!l?'<span class="muted">asnjë njoftim ende</span>':l.status>=200&&l.status<300?'<b class="up">✓ U pranua ('+l.status+')</b>':'<b class="down">✗ '+(l.status||'pa përgjigje')+(l.reason?' · '+safe(l.reason):'')+'</b>';
+ box.innerHTML=table(['Pajisja','Shërbimi','Përdoruesi','Ndezur','Njoftimi i fundit','Rezultati'],devices.map(d=>'<tr><td>'+safe(d.device||'—')+(d.mine?' <span class="pill">kjo pajisje</span>':'')+'</td><td>'+safe(d.service.replace(/^.*?(apple|google|mozilla|windows).*$/,'$1'))+'</td><td>'+safe(d.user)+'</td><td>'+when(d.at)+'</td><td>'+when(d.last?.at)+'</td><td>'+st(d.last)+'</td></tr>'),'Asnjë pajisje nuk i ka ndezur njoftimet. Në telefon: shto CENB në Home Screen, hape nga ikona dhe shtyp 🔔 Njoftimet.');}catch{}}
+async function pushTest(sub){sub??=await mySub();if(!sub)return toast('Ndiz fillimisht njoftimet në këtë pajisje (🔔 Njoftimet)',true);
+ try{await api('push/test',{endpoint:sub.endpoint,delay:10});toast('Njoftimi vjen pas 10 sekondash: mbyll ekranin tani');setTimeout(()=>loadDevices(sub),13000);}catch(err){toast(err.message,true);}}
+$('#pushTest')&&($('#pushTest').onclick=()=>pushTest());$('#pushRefresh')&&($('#pushRefresh').onclick=()=>loadDevices());
 $('#pushBtn').onclick=async()=>{
  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))
   return toast(/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Share → Add to Home Screen, hap CENB nga ikona dhe shtyp sërish 🔔':'Ky shfletues nuk merr njoftime',true);
  try{const r=await swReg();await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();
-  if(sub&&confirm('Njoftimet janë ON në këtë pajisje. Dërgo një njoftim prove? (Anulo = fike njoftimet)')){await api('push/test',{endpoint:sub.endpoint});return toast('Njoftimi i provës u dërgua');}
-  if(sub){await api('push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe();toast('Njoftimet u fikën në këtë pajisje');return pushState();}
+  if(sub&&confirm('Njoftimet janë ON. Dërgo një njoftim prove pas 10 sekondash? Pasi shtyp OK, mbyll ekranin e telefonit.')){await pushTest(sub);return;}
+  if(sub&&confirm('Të fiken njoftimet në këtë pajisje?')){await api('push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe();toast('Njoftimet u fikën në këtë pajisje');return pushState();}
   const perm=await Notification.requestPermission();if(perm!=='granted')return toast('Leja për njoftime nuk u dha. Aktivizoje te cilësimet e telefonit.',true);
   const {publicKey}=await api('push/key');sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64key(publicKey)});
-  const res=await api('push/subscribe',{subscription:sub.toJSON()});toast('Njoftimet u ndezën · '+res.devices+' pajisje');pushState();}
+  const res=await api('push/subscribe',{subscription:sub.toJSON(),device:deviceName()});toast('Njoftimet u ndezën · '+res.devices+' pajisje');pushState();}
  catch(err){toast(err.message||'Njoftimet nuk u ndezën',true);}};
 navigator.serviceWorker?.addEventListener('message',e=>{const id=e.data?.openTable;if(id)goTable(id);});

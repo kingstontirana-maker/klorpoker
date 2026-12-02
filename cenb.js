@@ -65,9 +65,12 @@ export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>fa
  db.cenbPush??=[];db.cenbAlerts??=[];
  const PUSH_HOSTS=/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
  const validSub=sub=>{try{const u=new URL(String(sub?.endpoint||''));return u.protocol==='https:'&&PUSH_HOSTS.test(u.hostname)&&String(sub.endpoint).length<=1000&&typeof sub.keys?.p256dh==='string'&&typeof sub.keys?.auth==='string'&&sub.keys.p256dh.length<=200&&sub.keys.auth.length<=100;}catch{return false;}};
- async function notifyAll(message){const keys=vapidKeys(db);let gone=false;
-  await Promise.all(db.cenbPush.slice().map(async sub=>{try{const status=await push(sub,message,keys);if(status===404||status===410){db.cenbPush=db.cenbPush.filter(x=>x!==sub);gone=true;}}catch{}}));
-  if(gone)save();}
+ // Each device keeps the last answer of its push service, so CENB shows whether notifications really go out.
+ async function sendTo(sub,message,keys=vapidKeys(db)){let status=0,reason='';
+  try{const r=await push(sub,message,keys);status=typeof r==='number'?r:r?.status||0;reason=typeof r==='object'?r?.reason||'':'';}catch(err){reason=String(err?.message||err).slice(0,200);}
+  sub.last={at:Date.now(),status,reason,title:String(message.title||'').slice(0,80)};
+  if(status===404||status===410)db.cenbPush=db.cenbPush.filter(x=>x!==sub);return status;}
+ async function notifyAll(message){const keys=vapidKeys(db);await Promise.all(db.cenbPush.slice().map(sub=>sendTo(sub,message,keys)));save();}
  let seen=null;const lastAlert=new Map();
  // Every table is looked at: a real player who was not at it before is a new arrival (the same player at
  // the same table again within 10 minutes is not announced twice; after a restart the first look only learns).
@@ -106,12 +109,15 @@ export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>fa
    store(c.user,body.next);for(const [k] of sessions)if(k!==s.key)sessions.delete(k);log(ip,'Changed the CENB password');save();return {ok:true};}
   if(p==='push/key')return {publicKey:vapidKeys(db).publicKey};
   if(p==='push/subscribe'){const sub=body.subscription;if(!validSub(sub))fail('This phone cannot receive notifications');
-   db.cenbPush=db.cenbPush.filter(x=>x.endpoint!==sub.endpoint);db.cenbPush.push({endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth},user:s.user||creds().user,at:Date.now()});
+   db.cenbPush=db.cenbPush.filter(x=>x.endpoint!==sub.endpoint);db.cenbPush.push({endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth},user:s.user||creds().user,at:Date.now(),device:String(body.device||'').slice(0,60)});
    if(db.cenbPush.length>50)db.cenbPush.splice(0,db.cenbPush.length-50);log(ip,'Turned on phone notifications','',s.user);save();return {ok:true,devices:db.cenbPush.length};}
   if(p==='push/unsubscribe'){db.cenbPush=db.cenbPush.filter(x=>x.endpoint!==String(body.endpoint||''));save();return {ok:true,devices:db.cenbPush.length};}
+  if(p==='push/devices')return {devices:db.cenbPush.map(x=>({id:crypto.createHash('sha256').update(x.endpoint).digest('hex').slice(0,10),service:new URL(x.endpoint).hostname,device:x.device||'',user:x.user,at:x.at,last:x.last||null,mine:x.endpoint===String(body.endpoint||'')}))};
+  // A test notification; with a delay (up to 30 s) there is time to lock the phone first.
   if(p==='push/test'){const sub=db.cenbPush.find(x=>x.endpoint===String(body.endpoint||''));if(!sub)fail('Notifications are not on for this phone');
-   return push(sub,{title:'🔔 CENB',body:'Njoftimet punojnë në këtë telefon.',tag:'test',url:'/cenb/'},vapidKeys(db)).catch(()=>0).then(status=>{if(status===404||status===410){db.cenbPush=db.cenbPush.filter(x=>x!==sub);save();}
-    if(!(status>=200&&status<300))fail('The notification was not sent ('+(status||'no answer')+')');return {ok:true};});}
+   const msg={title:'🔔 CENB · provë',body:'Njoftimet punojnë në këtë telefon.',tag:'test-'+Date.now(),url:'/cenb/'},delay=Math.max(0,Math.min(30,Number(body.delay)||0))*1000;
+   if(delay){setTimeout(()=>{sendTo(sub,msg).then(()=>save()).catch(()=>{});},delay).unref?.();return {ok:true,scheduled:delay/1000};}
+   return sendTo(sub,msg).then(status=>{save();if(!(status>=200&&status<300))fail('The notification was not sent ('+(status||'no answer')+(sub.last?.reason?': '+sub.last.reason:'')+')');return {ok:true};});}
   const c=center();if(!c)fail('There is no center account',500);
   if(p==='overview')return {...bots.route('/api/bots/overview',body,c),centerBalance:c.balance/100,alerts:db.cenbAlerts.slice(-20).reverse(),log:db.cenbLog.slice(-40).reverse(),signIn:{user:s.user||creds().user,main,fromServer:main&&creds().fromServer}};
   const name=p.replace(/^bots\//,'');if(!/^[a-z]+$/.test(name))fail('Not found',404);
