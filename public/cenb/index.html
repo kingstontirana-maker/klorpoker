@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>CENB · Suprem Poker</title><link rel="icon" href="/icon.png?v=2"><link rel="stylesheet" href="/cenb/cenb.css?v=3"><script type="module" src="/cenb/cenb.js?v=5"></script></head>
+<title>CENB · Suprem Poker</title><link rel="icon" href="/icon.png?v=2"><link rel="manifest" id="manifestLink" href="/cenb/manifest.webmanifest"><script>if(/^cenb\./.test(location.hostname))document.getElementById('manifestLink').href='/cenb/manifest-root.webmanifest';</script><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CENB"><meta name="theme-color" content="#050807"><link rel="stylesheet" href="/cenb/cenb.css?v=3"><script type="module" src="/cenb/cenb.js?v=5"></script></head>
 <body>
 <section id="login"><form class="loginCard plain hidden" id="setupForm" autocomplete="off">
  <label>Qendra · përdoruesi<input name="centerUsername" autocomplete="username" required></label>
@@ -16,7 +16,7 @@
 
 <div id="app" class="hidden">
  <header class="top"><img src="/logo.webp" alt="Suprem Poker" width="1000" height="235"><div class="brand"><b>CENB</b><small>Kontrolli i botave</small></div><span class="live" id="live"><i></i><span>Live</span></span>
-  <div class="topActions"><button id="startAll" class="ghost">▶ Nis të gjithë</button><button id="stopAll" class="danger">■ Ndalo të gjithë</button><button id="restoreBots" title="Çdo bot kthehet te kredia me të cilën u financua: fituesit u japin humbësve, rake-u i botave u kthehet atyre, teprica mbetet te kuleta e CENB">↺ Rikrediti botat</button><button id="reclaimAll" class="danger" title="Ndal të gjithë botat dhe e kthen kredinë e tyre te kuleta e kredisë së CENB">↩ Mblidh kredinë e botave</button><button id="logout" class="ghost">Dil</button></div></header>
+  <div class="topActions"><button id="startAll" class="ghost">▶ Nis të gjithë</button><button id="stopAll" class="danger">■ Ndalo të gjithë</button><button id="restoreBots" title="Çdo bot kthehet te kredia me të cilën u financua: fituesit u japin humbësve, rake-u i botave u kthehet atyre, teprica mbetet te kuleta e CENB">↺ Rikrediti botat</button><button id="reclaimAll" class="danger" title="Ndal të gjithë botat dhe e kthen kredinë e tyre te kuleta e kredisë së CENB">↩ Mblidh kredinë e botave</button><button id="pushBtn" class="ghost" title="Njoftim në telefon kur një lojtar real ulet në tavolinë">🔔 Njoftimet</button><button id="logout" class="ghost">Dil</button></div><div id="seatAlert" class="seatAlert hidden" role="alert" aria-live="assertive"></div></header>
  <main>
   <div id="banner" class="banner hidden"></div>
   <section class="kpis" id="kpis"></section>

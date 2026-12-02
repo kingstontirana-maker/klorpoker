@@ -5,6 +5,7 @@
 // account no longer does. CENB_PASSWORD on the server, if set, takes precedence (username
 // CENB_USER, default "cenb").
 import crypto from 'node:crypto';
+import {vapidKeys,sendPush} from './push.js';
 
 // Dedicated domain and same-server path share the same panel and API.
 export function cenbDocument(host,pathname){
@@ -14,16 +15,19 @@ export function cenbDocument(host,pathname){
  return null;
 }
 
-const IDLE_MS=2*3600_000,MAX_MS=12*3600_000,LOCK_MS=15*60_000;
+// CENB stays signed in where it was opened: a session ends only by "Dil", a password change, or 30 days
+// without opening it. Sessions are kept in the database (only a hash of the token), so a redeploy keeps them.
+const IDLE_MS=30*24*3600_000,MAX_MS=365*24*3600_000,LOCK_MS=15*60_000;
 const sha=v=>crypto.createHash('sha256').update(String(v)).digest();
 const strong=p=>String(p).length>=1&&String(p).length<=256;
 
-export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>false}){
+export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>false,runtime=null,push=sendPush}){
  const envPass=String(env.CENB_PASSWORD||''),envUser=String(env.CENB_USER||'cenb').trim().toLowerCase(),envSalt=crypto.randomBytes(16),envHash=envPass.length>=12?crypto.scryptSync(envPass,envSalt,32):null;
  // Who may sign in: the server setting first, otherwise what was created on the first visit.
  const creds=()=>envHash?{user:envUser,check:p=>crypto.timingSafeEqual(crypto.scryptSync(String(p),envSalt,32),envHash),fromServer:true}
   :db.cenbAuth?{user:db.cenbAuth.user,check:p=>crypto.timingSafeEqual(crypto.scryptSync(String(p),Buffer.from(db.cenbAuth.salt,'hex'),64),Buffer.from(db.cenbAuth.hash,'hex')),fromServer:false}:null;
- const sessions=new Map(),fails=new Map();let globalFails=[];
+ class Kept extends Map{set(k,v){super.set(k,v);db.cenbSessions=[...this.values()];return this;}delete(k){const r=super.delete(k);db.cenbSessions=[...this.values()];return r;}}
+ const sessions=new Kept((db.cenbSessions||[]).filter(x=>x?.key).map(x=>[x.key,x])),fails=new Map();let globalFails=[];
  db.cenbLog??=[];db.cenbUsers??=[];
  // More CENB sign-ins, added by the main one: each has its own username and password (only a hash is kept).
  const hashOf=(p,salt)=>crypto.scryptSync(String(p),Buffer.from(salt,'hex'),64);
@@ -56,6 +60,27 @@ export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>fa
   if(checkCenter(String(body.centerUsername||''),password))fail('Choose a password different from the center password');
   fails.delete(ip);store(user,password);const token=openSession(ip,user);log(ip,'Created the CENB sign-in',user);save();return {token,user};
  }
+ // ---- A real player sits down: a notice in CENB and a phone notification ----
+ // Phones subscribe (CENB added to the home screen); only the push services of the browsers are reached.
+ db.cenbPush??=[];db.cenbAlerts??=[];
+ const PUSH_HOSTS=/(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)$/;
+ const validSub=sub=>{try{const u=new URL(String(sub?.endpoint||''));return u.protocol==='https:'&&PUSH_HOSTS.test(u.hostname)&&String(sub.endpoint).length<=1000&&typeof sub.keys?.p256dh==='string'&&typeof sub.keys?.auth==='string'&&sub.keys.p256dh.length<=200&&sub.keys.auth.length<=100;}catch{return false;}};
+ async function notifyAll(message){const keys=vapidKeys(db);let gone=false;
+  await Promise.all(db.cenbPush.slice().map(async sub=>{try{const status=await push(sub,message,keys);if(status===404||status===410){db.cenbPush=db.cenbPush.filter(x=>x!==sub);gone=true;}}catch{}}));
+  if(gone)save();}
+ let seen=null;const lastAlert=new Map();
+ // Every table is looked at: a real player who was not at it before is a new arrival (the same player at
+ // the same table again within 10 minutes is not announced twice; after a restart the first look only learns).
+ function scan(now=Date.now()){if(!runtime)return [];const isBot=new Map(db.users.map(u=>[u.id,!!u.isBot])),current=new Set(),fresh=[];
+  for(const t of runtime.values())for(const s of t.seats||[]){if(!s||isBot.get(s.userId)!==false)continue;const key=t.id+':'+s.userId;current.add(key);
+   if(seen&&!seen.has(key)&&!(lastAlert.has(key)&&now-lastAlert.get(key)<600000)){lastAlert.set(key,now);
+    const bots=(t.seats||[]).filter(x=>x&&isBot.get(x.userId)).length,humans=(t.seats||[]).filter(x=>x&&isBot.get(x.userId)===false).length;
+    fresh.push({id:crypto.randomBytes(6).toString('hex'),at:now,player:s.username||db.users.find(u=>u.id===s.userId)?.username||'Lojtar',table:t.name,tableId:t.id,bots,humans,seats:(t.seats||[]).length});}}
+  seen=current;if(lastAlert.size>2000)for(const [k,v] of lastAlert)if(now-v>600000)lastAlert.delete(k);
+  if(fresh.length){db.cenbAlerts.push(...fresh);if(db.cenbAlerts.length>50)db.cenbAlerts.splice(0,db.cenbAlerts.length-50);save();
+   for(const a of fresh)notifyAll({title:'🔔 Lojtar real: '+a.player,body:'U ul te '+a.table+' · '+a.bots+' bota · '+a.humans+' lojtarë realë',tag:'seat-'+a.tableId+'-'+a.player,url:'/cenb/?table='+encodeURIComponent(a.tableId)}).catch(()=>{});}
+  return fresh;}
+ if(runtime)setInterval(()=>{try{scan();}catch{}},2000).unref();
  const LOGGED=new Set(['wallet','seat','create','bulk','configure','status','delete','settings','stopall','reclaim','restore','startall','topup','names','fill','live','withdraw','tabletest','release']);
  // p is the path after /api/cenb/
  function route(p,body,token,ip){
@@ -79,8 +104,16 @@ export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>fa
   if(p==='password'){const c=creds();if(c.fromServer)fail('This sign-in is set on the server (CENB_PASSWORD): change it there.');
    if(!c.check(body.current||''))fail('The current password is wrong',401);if(!strong(body.next||''))fail('Enter a password');
    store(c.user,body.next);for(const [k] of sessions)if(k!==s.key)sessions.delete(k);log(ip,'Changed the CENB password');save();return {ok:true};}
+  if(p==='push/key')return {publicKey:vapidKeys(db).publicKey};
+  if(p==='push/subscribe'){const sub=body.subscription;if(!validSub(sub))fail('This phone cannot receive notifications');
+   db.cenbPush=db.cenbPush.filter(x=>x.endpoint!==sub.endpoint);db.cenbPush.push({endpoint:sub.endpoint,keys:{p256dh:sub.keys.p256dh,auth:sub.keys.auth},user:s.user||creds().user,at:Date.now()});
+   if(db.cenbPush.length>50)db.cenbPush.splice(0,db.cenbPush.length-50);log(ip,'Turned on phone notifications','',s.user);save();return {ok:true,devices:db.cenbPush.length};}
+  if(p==='push/unsubscribe'){db.cenbPush=db.cenbPush.filter(x=>x.endpoint!==String(body.endpoint||''));save();return {ok:true,devices:db.cenbPush.length};}
+  if(p==='push/test'){const sub=db.cenbPush.find(x=>x.endpoint===String(body.endpoint||''));if(!sub)fail('Notifications are not on for this phone');
+   return push(sub,{title:'🔔 CENB',body:'Njoftimet punojnë në këtë telefon.',tag:'test',url:'/cenb/'},vapidKeys(db)).catch(()=>0).then(status=>{if(status===404||status===410){db.cenbPush=db.cenbPush.filter(x=>x!==sub);save();}
+    if(!(status>=200&&status<300))fail('The notification was not sent ('+(status||'no answer')+')');return {ok:true};});}
   const c=center();if(!c)fail('There is no center account',500);
-  if(p==='overview')return {...bots.route('/api/bots/overview',body,c),centerBalance:c.balance/100,log:db.cenbLog.slice(-40).reverse(),signIn:{user:s.user||creds().user,main,fromServer:main&&creds().fromServer}};
+  if(p==='overview')return {...bots.route('/api/bots/overview',body,c),centerBalance:c.balance/100,alerts:db.cenbAlerts.slice(-20).reverse(),log:db.cenbLog.slice(-40).reverse(),signIn:{user:s.user||creds().user,main,fromServer:main&&creds().fromServer}};
   const name=p.replace(/^bots\//,'');if(!/^[a-z]+$/.test(name))fail('Not found',404);
   const bot=db.users.find(u=>u.isBot&&u.id===body.id);
   const value=bots.route('/api/bots/'+name,body,c);if(value===undefined)fail('Not found',404);
@@ -88,5 +121,5 @@ export function createCenb({db,bots,save,fail,env=process.env,checkCenter=()=>fa
   return value;
  }
  setInterval(()=>{const now=Date.now();for(const [k,s] of sessions)if(now-s.seen>IDLE_MS||now-s.created>MAX_MS)sessions.delete(k);},600_000).unref();
- return {route,ready:()=>!!creds()};
+ return {route,scan,ready:()=>!!creds()};
 }

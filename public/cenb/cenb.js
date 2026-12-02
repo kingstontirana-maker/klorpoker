@@ -4,7 +4,10 @@ const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'
 const eur=n=>'€'+Number(n||0).toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2});
 const signed=n=>'<b class="'+(n>0?'up':n<0?'down':'')+'">'+(n>0?'+':'')+eur(n)+'</b>';
 const ago=t=>{const s=Math.round((Date.now()-t)/1000);return s<60?s+' sek':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' orë';};
-let token=null;try{token=sessionStorage.getItem('cenbToken');}catch{}
+// The sign-in is kept on this device (it stays online until "Dil").
+let token=null;try{token=localStorage.getItem('cenbToken')||sessionStorage.getItem('cenbToken');}catch{}
+const keepToken=t=>{try{localStorage.setItem('cenbToken',t);}catch{try{sessionStorage.setItem('cenbToken',t);}catch{}}};
+let pendingTable=new URLSearchParams(location.search).get('table');
 let data=null,tab='bots',editing=null,expandedBot=null;
 
 function toast(text,bad=false){const t=$('#toast');t.textContent=text;t.className='show'+(bad?' bad':'');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.className='',3200);}
@@ -14,13 +17,13 @@ async function api(path,body){
  if(r.status===401&&!['login','setup','password'].includes(path)){signOut();throw Error('Hyr sërish në CENB');}
  if(!r.ok)throw Error(j.error||'Error');return j;
 }
-function signOut(){token=null;try{sessionStorage.removeItem('cenbToken');}catch{}data=null;$('#app').classList.add('hidden');$('#login').classList.remove('hidden');showSignIn();}
+function signOut(){token=null;try{localStorage.removeItem('cenbToken');sessionStorage.removeItem('cenbToken');}catch{}data=null;$('#app').classList.add('hidden');$('#login').classList.remove('hidden');showSignIn();}
 
 $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginErr').textContent='';const f=e.target;
- try{const r=await api('login',{username:f.username.value,password:f.password.value});token=r.token;try{sessionStorage.setItem('cenbToken',token);}catch{}f.reset();await start();}
+ try{const r=await api('login',{username:f.username.value,password:f.password.value});token=r.token;keepToken(token);f.reset();await start();}
  catch(err){$('#loginErr').textContent=err.message;}};
 $('#setupForm').onsubmit=async e=>{e.preventDefault();$('#setupErr').textContent='';const f=e.target;if(f.password.value!==f.again.value){$('#setupErr').textContent='Fjalëkalimet e reja nuk janë njësoj';return;}
- try{const r=await api('setup',{centerUsername:f.centerUsername.value,centerPassword:f.centerPassword.value,username:f.username.value,password:f.password.value});token=r.token;try{sessionStorage.setItem('cenbToken',token);}catch{}f.reset();toast('Hyrja e CENB u krijua. Përdoruesi: '+r.user);await start();}
+ try{const r=await api('setup',{centerUsername:f.centerUsername.value,centerPassword:f.centerPassword.value,username:f.username.value,password:f.password.value});token=r.token;keepToken(token);f.reset();toast('Hyrja e CENB u krijua. Përdoruesi: '+r.user);await start();}
  catch(err){$('#setupErr').textContent=err.message;}};
 // Other CENB sign-ins (only the main one sees and manages them).
 function renderUsers(list){$('#usersList').innerHTML=list.length?table(['Përdoruesi','Shtuar','Nga',''],list.map(x=>'<tr><td>'+safe(x.user)+'</td><td>'+new Date(x.at).toLocaleString('en-GB',{timeZone:'Europe/Tirane'})+'</td><td>'+safe(x.by||'')+'</td><td><button type="button" class="small" data-del-user="'+safe(x.user)+'">Hiq</button></td></tr>')):'<p class="muted">Asnjë përdorues tjetër.</p>';
@@ -32,7 +35,11 @@ $('#passForm').onsubmit=async e=>{e.preventDefault();const f=e.target;if(f.next.
 async function showSignIn(){try{const s=await fetch('/api/cenb/status',{method:'POST'}).then(r=>r.json());$('#setupForm').classList.toggle('hidden',!s.setup);$('#loginForm').classList.toggle('hidden',!!s.setup);}catch{}}
 $('#logout').onclick=async()=>{try{await api('logout');}catch{}signOut();};
 
-async function start(){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');await refresh(true);}
+async function start(){$('#login').classList.add('hidden');$('#app').classList.remove('hidden');await refresh(true);pushState();
+ // Opened from a phone notification: straight to that table.
+ if(pendingTable){const want=pendingTable;pendingTable=null;if(location.search)history.replaceState(null,'',location.pathname);goTable(want);}}
+// Straight to a table (from a phone notification): the Tavolinat tab, then that table live.
+function goTable(id){if(!id)return;if(!token||!data){pendingTable=id;return;}try{$('#tabs [data-tab="tables"]')?.click();openLive(String(id));}catch{}}
 
 // ---- Tabs ----
 $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;$$('#tabs [data-tab]').forEach(x=>x.classList.toggle('on',x===b));$$('[data-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.pane!==tab));};
@@ -214,7 +221,7 @@ fillForm.onsubmit=async e=>{e.preventDefault();if(fillForm.dataset.busy||!fillFo
 };
 
 async function refresh(first=false){
- try{data=await api('overview');$('#live').classList.remove('off');renderKpis();renderForms();renderBots();renderOthers();}
+ try{data=await api('overview');$('#live').classList.remove('off');renderKpis();renderForms();renderBots();renderOthers();renderSeatAlert();}
  catch(err){$('#live').classList.add('off');if(first)toast(err.message,true);}
 }
 setInterval(()=>{if(token&&data&&!document.hidden&&!document.activeElement?.closest('form'))refresh();},3000);
@@ -444,3 +451,37 @@ function renderLiveSettings(){const v=live.v;if(!v)return;if($('#tableTestForm')
 $('#liveCtrl').addEventListener('submit',async e=>{if(e.target.id!=='tableTestForm')return;e.preventDefault();const f=e.target,id=live.id,button=f.querySelector('button');button.disabled=true;try{await api('bots/tabletest',{tableId:id,bonus:f.bonus.value,target:f.target.value,botId:f.botId.value,humanStyle:f.humanStyle.checked});toast('Konfigurimi i testimit u ruajt');await pollLive();}catch(err){toast(err.message,true);}finally{button.disabled=false;}});
 
 $('#liveCtrl').addEventListener('click',e=>{const b=e.target.closest('[data-settings-bot]');if(!b)return;live.settings=false;live.pick=b.dataset.settingsBot;live.formFor=null;$('#liveSettings').setAttribute('aria-pressed','false');renderLive();});
+
+// ---- A real player sat down: the bar under the top bar, a sound, and phone notifications ----
+const SEEN_KEY='cenbSeatSeen';let seatSeen=0;try{seatSeen=Number(localStorage.getItem(SEEN_KEY))||0;}catch{}
+if(!seatSeen)seatSeen=Date.now()-10*60000;
+function beep(){try{const a=beep.ctx||(beep.ctx=new AudioContext());for(const [f,t] of [[880,0],[1320,.18],[880,.36]]){const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,a.currentTime+t);g.gain.exponentialRampToValueAtTime(.25,a.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+t+.16);o.connect(g).connect(a.destination);o.start(a.currentTime+t);o.stop(a.currentTime+t+.18);}}catch{}}
+let seatShown='';
+function renderSeatAlert(){const box=$('#seatAlert');if(!box||!data)return;const list=(data.alerts||[]).filter(a=>a.at>seatSeen);
+ if(!list.length){box.classList.add('hidden');seatShown='';return;}
+ const a=list[0],key=a.id+':'+list.length;if(key===seatShown)return;
+ if(!seatShown||a.id!==seatShown.split(':')[0]){beep();try{navigator.vibrate?.([200,100,200]);}catch{}}
+ seatShown=key;box.classList.remove('hidden');
+ box.innerHTML='<span class="saIcon">🔔</span><div class="saText">LOJTAR REAL: '+safe(a.player)+' u ul te '+safe(a.table)+'<small>'+new Date(a.at).toLocaleTimeString('en-GB',{timeZone:'Europe/Tirane',hour:'2-digit',minute:'2-digit'})+' · '+a.bots+' bota · '+a.humans+' lojtarë realë · '+a.seats+' vende</small></div>'
+  +(list.length>1?'<span class="saMore">+'+(list.length-1)+' të tjerë</span>':'')+'<button type="button" class="saOpen">Shiko tavolinën</button><button type="button" class="saClose" aria-label="Mbyll">✕</button>';
+ box.querySelector('.saOpen').onclick=()=>{dismissSeat();openLive(a.tableId);};box.querySelector('.saClose').onclick=dismissSeat;}
+function dismissSeat(){const newest=Math.max(seatSeen,...(data?.alerts||[]).map(a=>a.at));seatSeen=newest;try{localStorage.setItem(SEEN_KEY,String(newest));}catch{}renderSeatAlert();}
+// Phone notifications: CENB added to the home screen (on iPhone this is required), then "Njoftimet".
+const b64key=s=>{const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4));return Uint8Array.from(b,c=>c.charCodeAt(0));};
+const swScope=()=>/^cenb\./.test(location.hostname)?'/':'/cenb/';
+async function swReg(){if(!('serviceWorker' in navigator))return null;return navigator.serviceWorker.register('/cenb/sw.js',{scope:swScope()});}
+async function pushState(){const btn=$('#pushBtn');if(!btn)return;
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)){btn.title=/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Shto CENB në Home Screen (Share → Add to Home Screen) dhe hape nga ikona':'Ky shfletues nuk merr njoftime';btn.classList.remove('on');return;}
+ try{const r=await swReg(),sub=await r.pushManager.getSubscription();btn.classList.toggle('on',!!sub);btn.textContent=sub?'🔔 Njoftimet: ON':'🔔 Njoftimet';
+  if(sub)api('push/subscribe',{subscription:sub.toJSON()}).catch(()=>{});}catch{}}
+$('#pushBtn').onclick=async()=>{
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))
+  return toast(/iPhone|iPad/.test(navigator.userAgent)?'Në iPhone: Share → Add to Home Screen, hap CENB nga ikona dhe shtyp sërish 🔔':'Ky shfletues nuk merr njoftime',true);
+ try{const r=await swReg();await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();
+  if(sub&&confirm('Njoftimet janë ON në këtë pajisje. Dërgo një njoftim prove? (Anulo = fike njoftimet)')){await api('push/test',{endpoint:sub.endpoint});return toast('Njoftimi i provës u dërgua');}
+  if(sub){await api('push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe();toast('Njoftimet u fikën në këtë pajisje');return pushState();}
+  const perm=await Notification.requestPermission();if(perm!=='granted')return toast('Leja për njoftime nuk u dha. Aktivizoje te cilësimet e telefonit.',true);
+  const {publicKey}=await api('push/key');sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64key(publicKey)});
+  const res=await api('push/subscribe',{subscription:sub.toJSON()});toast('Njoftimet u ndezën · '+res.devices+' pajisje');pushState();}
+ catch(err){toast(err.message||'Njoftimet nuk u ndezën',true);}};
+navigator.serviceWorker?.addEventListener('message',e=>{const id=e.data?.openTable;if(id)goTable(id);});
