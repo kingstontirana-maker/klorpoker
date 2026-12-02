@@ -266,3 +266,4 @@ body:has(.authDialog[open]) *:not(.authDialog,.authDialog *){animation-play-stat
 @media (pointer:coarse){.authDialog a[data-auth-tab]{display:inline-block;padding:11px 6px;margin:-11px -6px}.authDialog .authCheck input[type=checkbox]{width:22px;height:22px;flex:none}}
 /* Links to the poker guides (also for search engines) */
 .xGuides{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin:14px 0}.xGuides a{color:#9fb3a9;font-size:14px;text-decoration:none}.xGuides a:hover{color:#53f5b1;text-decoration:underline}
+.xFoot p a{color:inherit;text-decoration:underline;text-decoration-color:#53f5b166;text-underline-offset:3px}.xFoot p a:hover{color:#53f5b1}
