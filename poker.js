@@ -26,7 +26,7 @@ export function distribute(seats,board,rakePercent=0,rakeCap=Infinity,flopSeen=t
  const payments={},rakeContributions={},pots=[];
  for(const level of levels){
   const contributors=eligible.filter(s=>s.committed>=level);
-  let amount=(level-prev)*contributors.length;prev=level;if(!amount)continue;
+  const from=prev;let amount=(level-prev)*contributors.length;prev=level;if(!amount)continue;
   // Chips above every live player's contribution (a player folded out of turn)
   // are dead money for the players still in the hand.
   let candidates=contributors.filter(s=>!s.folded);const dead=!candidates.length;if(dead)candidates=alive;if(!candidates.length)throw Error('No winner available');
@@ -38,7 +38,9 @@ export function distribute(seats,board,rakePercent=0,rakeCap=Infinity,flopSeen=t
   amount-=rake;
   // Adjacent levels contested by the same players form one pot.
   const key=candidates.map(s=>s.id).sort().join()+(contributors.length===1&&!dead?':refund':'');
-  const last=pots.at(-1);if(last&&last.key===key){last.amount+=amount;last.rake+=rake;}else pots.push({key,amount,rake,candidates,refunded:contributors.length===1&&!dead});
+  const orderedSources=[...contributors].sort((a,b)=>a.position-b.position);
+  const layer=orderedSources.map((s,i)=>({id:s.id,from,to:level,net:level-from-Math.floor(rake/orderedSources.length)-(i<rake%orderedSources.length?1:0)}));
+  const last=pots.at(-1);if(last&&last.key===key){last.amount+=amount;last.rake+=rake;last.bonusSources.push(...layer);}else{const pot={key,amount,rake,candidates,refunded:contributors.length===1&&!dead};Object.defineProperty(pot,'bonusSources',{value:layer});pots.push(pot);}
  }
  for(const pot of pots){
   let winners=[];

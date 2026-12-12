@@ -57,6 +57,16 @@ export function bonusHasWinningChance(t,s,v){
  const visit=start=>{if(board.length===5)return wins();for(let i=start;i<available.length;i++){board.push(available[i]);const win=visit(i+1);board.pop();if(win)return true;}return false;};
  return visit(0);
 }
+// Attribute funded chips only to eligible winners, after rake and side-pot settlement.
+export function bonusReceived(result,reservation){
+ const received={};
+ for(const pot of result.pots||[]){if(pot.refunded||!pot.amount)continue;
+  const source=(pot.bonusSources||[]).filter(x=>x.id===reservation.botId).reduce((n,x)=>n+Math.max(0,Math.min(x.from+x.net,reservation.to)-Math.max(x.from,reservation.from)),0);
+  if(!source)continue;
+  pot.winners.forEach((id,i)=>{if(!reservation.recipients.includes(id))return;const share=Math.floor(source/pot.winners.length)+(i<source%pot.winners.length?1:0);received[id]=(received[id]||0)+share;});
+ }
+ return received;
+}
 export function botClashView(v,isBotId,mode='balanced',capBB=0){
  const active=v.opponents.filter(o=>!o.folded);
  return {...v,botClash:active.length>0&&active.every(o=>isBotId(o.id))?mode:'off',clashCap:capBB>0?Math.round(capBB*v.bb/2):0};
@@ -95,10 +105,24 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const isHuman=s=>s&&!isBotId(s.userId);
  const tableTests=db.botTableTests??={};
  const bonuses=db.botBonuses??=[];
- const eligible=(c,id)=>{const u=db.users.find(u=>u.id===id&&!u.isBot&&u.role==='USER');return !!u&&(c.scope==='all'||c.scope==='user'&&c.target===id||c.scope==='agent'&&u.parentId===c.target);};
- const bonusView=()=>({players:db.users.filter(u=>u.role==='USER'&&!u.isBot).map(u=>({id:u.id,name:u.username})),agents:db.users.filter(u=>u.role==='AGENT'&&!u.isBot).map(u=>({id:u.id,name:u.username})),bonuses:bonuses.map(c=>({...c,bonus:c.bonus/100,spent:c.spent/100,remaining:Math.max(0,c.bonus-c.spent)/100}))});
+ db.botBonusPending??=[];
+ const reserved=c=>db.botBonusPending.filter(x=>x.bonusId?(x.bonusId===c.id):(!c.id&&tableTests[x.tableId]===c)).reduce((n,x)=>n+x.to-x.from,0);
+ const available=c=>Math.max(0,c.bonus-c.spent-reserved(c));
+ function settleBonuses(t){
+  const pending=db.botBonusPending.filter(x=>x.tableId===t.id&&x.hand===t.hand);if(!pending.length||!t.lastResult)return;
+  const contributions=new Map();for(const pot of t.lastResult.pots)for(const x of pot.bonusSources||[])contributions.set(x.id,(contributions.get(x.id)||0)+x.to-x.from);
+  const profit=new Map([...contributions].map(([id,n])=>[id,Math.max(0,(t.lastResult.payments[id]||0)-n)]));
+  for(const x of pending){const c=x.bonusId?bonuses.find(c=>c.id===x.bonusId):tableTests[x.tableId];if(!c)continue;let paid=0;
+   for(const [id,amount] of Object.entries(bonusReceived(t.lastResult,x))){const n=Math.min(Math.floor(amount+1e-9),profit.get(id)||0,Math.max(0,c.bonus-c.spent-paid));profit.set(id,(profit.get(id)||0)-n);paid+=n;}
+   if(paid){c.spent+=paid;const b=db.users.find(u=>u.id===x.botId);audit('BOT_TEST_BONUS',b,paid,{tableId:t.id,hand:t.hand,target:c.target||'all',bonusId:c.id||null,settled:true});}
+  }
+  db.botBonusPending=db.botBonusPending.filter(x=>!pending.includes(x));save();
+ }
 
- const testInfo=t=>{const c=tableTests[t.id]||{};return {bonus:(c.bonus||0)/100,spent:(c.spent||0)/100,remaining:Math.max(0,(c.bonus||0)-(c.spent||0))/100,target:c.target||'',botId:c.botId||'',humanStyle:!!c.humanStyle};};
+ const eligible=(c,id)=>{const u=db.users.find(u=>u.id===id&&!u.isBot&&u.role==='USER');return !!u&&(c.scope==='all'||c.scope==='user'&&c.target===id||c.scope==='agent'&&u.parentId===c.target);};
+ const bonusView=()=>({players:db.users.filter(u=>u.role==='USER'&&!u.isBot).map(u=>({id:u.id,name:u.username})),agents:db.users.filter(u=>u.role==='AGENT'&&!u.isBot).map(u=>({id:u.id,name:u.username})),bonuses:bonuses.map(c=>({...c,bonus:c.bonus/100,spent:c.spent/100,reserved:reserved(c)/100,remaining:Math.max(0,c.bonus-c.spent)/100}))});
+
+ const testInfo=t=>{const c=tableTests[t.id]||{};return {bonus:(c.bonus||0)/100,spent:(c.spent||0)/100,remaining:Math.max(0,(c.bonus||0)-(c.spent||0))/100,reserved:reserved(c)/100,target:c.target||'',botId:c.botId||'',humanStyle:!!c.humanStyle};};
  const decisionView=(t,s,b)=>{const v=botClashView(botView(t,s,profileOf),isBotId,b.bot.botClash||'balanced',g.clashCapBB);if(tableTests[t.id]?.humanStyle||bonuses.some(c=>c.enabled&&c.humanStyle&&c.bonus>c.spent&&v.opponents.some(o=>!o.folded&&eligible(c,o.id))))delete v.outcome;return v;};
  const cents=(v,label,zero=false)=>{const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||n<0||(!zero&&n===0))fail(label+(zero?' must be 0 or more':' must be a positive amount'));return n;};
 
@@ -147,7 +171,7 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const vsPlayers=b=>{b.bot.clashBase??=b.bot.clash||0;return sessionOf(b)-((b.bot.clash||0)-b.bot.clashBase);};
  // After every hand: each bot's share with the other bots. A bot's win comes from the losers in
  // proportion to what each lost; its loss goes to the winners in proportion to what each won.
- function onHand(h){const ps=(h?.players||[]).map(p=>({id:p.userId,r:Math.round((Number(p.result)||0)*100)}));const L=ps.reduce((n,p)=>n+(p.r<0?-p.r:0),0);if(!L)return;
+ function onHand(h){const table=runtime.get(h?.tableId);if(table&&table.hand===h.hand)settleBonuses(table);const ps=(h?.players||[]).map(p=>({id:p.userId,r:Math.round((Number(p.result)||0)*100)}));const L=ps.reduce((n,p)=>n+(p.r<0?-p.r:0),0);if(!L)return;
   for(const a of ps){const b=db.users.find(u=>u.id===a.id);if(!b?.isBot||!a.r)continue;let x=0;
    for(const o of ps)if(o!==a&&isBotId(o.id)){if(a.r>0&&o.r<0)x+=a.r*(-o.r)/L;else if(a.r<0&&o.r>0)x-=(-a.r)*o.r/L;}
    if(x){b.bot.clashBase??=b.bot.clash||0;b.bot.clash=(b.bot.clash||0)+Math.round(x);}}}
@@ -477,18 +501,24 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
     if(scope!=='all'&&!db.users.some(u=>u.id===target&&!u.isBot&&u.role===(scope==='user'?'USER':'AGENT')))fail('Choose a valid recipient');
     if(typeof body.humanStyle!=='boolean')fail('Invalid human style');
     if(old&&(old.scope!==scope||old.target!==(scope==='all'?'':target)))fail('Create a new bonus to change recipients');
-    if(bonus<(old?.spent||0))fail('Bonus cannot be less than credit already used');
+    if(bonus<(old?(old.spent+reserved(old)):0))fail('Bonus cannot be less than credit already used or reserved');
     const c=old||{id:crypto.randomUUID(),spent:0,createdAt:Date.now(),enabled:true};Object.assign(c,{scope,target:scope==='all'?'':target,bonus,humanStyle:body.humanStyle});if(!old)bonuses.push(c);
    }
    audit('BOT_BONUS',u,0,{bonusId:old?.id||bonuses.at(-1)?.id,action:body.action||'save'});save();return bonusView();
   }
   if(p==='/api/bots/tabletest'){const t=runtime.get(String(body.tableId||''));if(!t)fail('Table not found',404);
+   if(body.action==='reset'){
+    const old=tableTests[t.id]||{};if(reserved(old)>0)fail('Prit përfundimin e dorës: bonusi ka fond të rezervuar');
+    tableTests[t.id]={...old,bonus:0,spent:0};
+    audit('BOT_TABLE_TEST_RESET',u,0,{tableId:t.id,previousBonus:old.bonus||0,previousSpent:old.spent||0});save();return testInfo(t);
+   }
+
    const old=tableTests[t.id]||{bonus:0,spent:0},bonus=cents(body.bonus,'Bonus',true),target=String(body.target||'');
    if(target&&!t.seats.some(s=>s&&!s.sittingOut&&s.userId===target&&db.users.some(u=>u.id===s.userId&&!u.isBot&&u.role==='USER')))fail('Invalid bonus player: select a player at this table');
    const botId=String(body.botId??old.botId??'');
    if(botId&&!t.seats.some(s=>s?.isBot&&s.userId===botId&&bots().some(b=>b.id===botId&&b.bot.enabled)))fail('Select an active bot at this table');
    if(![true,false].includes(body.humanStyle))fail('Invalid human style');
-   if(bonus<old.spent)fail('Bonus cannot be less than credit already used');
+   if(bonus<old.spent+reserved(old))fail('Bonus cannot be less than credit already used or reserved');
    tableTests[t.id]={bonus,spent:old.spent,target,botId,humanStyle:body.humanStyle};
    audit('BOT_TABLE_TEST',u,0,{tableId:t.id,...tableTests[t.id]});save();return testInfo(t);}
   if(p==='/api/bots/watch'){const t=runtime.get(String(body.tableId||''));if(!t)fail('Table not found',404);
@@ -616,6 +646,8 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
  const think=(d,v)=>{const big=d.type==='raise'&&d.amount*100>=v.stack+v.roundBet-1||d.type==='call'&&v.toCall>=v.stack*.5;
   return big?3000+random()*4000:d.type==='raise'?1500+random()*3000:d.type==='call'?1200+random()*2300:700+random()*1300;};
  function tick(now=Date.now()){clock=now;
+  for(const t of runtime.values())if(!LIVE.includes(t.phase))settleBonuses(t);
+  db.botBonusPending=db.botBonusPending.filter(x=>{const t=runtime.get(x.tableId);return t&&t.hand===x.hand&&LIVE.includes(t.phase);});
   settleReturns();
   if(db.botReclaim){const r=reclaim();if(r.bots)save();}
   if(g.refillMinutes>0&&now-lastRefill>=g.refillMinutes*60000)refill(now);
@@ -668,17 +700,19 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
       const budget=returnBudget(b.bot,equity(b),g.returnPercent);
       const returning=d.type==='fold'&&humanOnly&&returnDecision(current,budget,random,b.bot.returnHand);
       const active=current.opponents.filter(o=>!o.folded);
-      const testConfig=bonuses.find(c=>c.enabled&&c.bonus-c.spent>=Math.min(current.toCall,current.stack)&&active.some(o=>eligible(c,o.id)))||tableTests[t.id];
+      const testConfig=bonuses.find(c=>c.enabled&&available(c)>=Math.min(current.toCall,current.stack)&&active.some(o=>eligible(c,o.id)))||tableTests[t.id];
       const bonusCost=Math.min(current.toCall,current.stack);
       // Calls up to one big blind may use bonus even when drawing dead.
       // Larger calls need a winning chance; every bonus call must fit the remaining fund.
-      const bonusCall=testConfig&&(!testConfig.botId||testConfig.botId===b.id)&&active.some(o=>!isBotId(o.id)&&(testConfig.scope?eligible(testConfig,o.id):(!testConfig.target||o.id===testConfig.target)))&&d.type==='fold'&&bonusCost>0&&bonusCost<=testConfig.bonus-testConfig.spent&&(bonusCost<=current.bb||bonusHasWinningChance(t,s,current));
+      const bonusCall=testConfig&&(!testConfig.botId||testConfig.botId===b.id)&&active.some(o=>!isBotId(o.id)&&(testConfig.scope?eligible(testConfig,o.id):(!testConfig.target||o.id===testConfig.target)))&&d.type==='fold'&&bonusCost>0&&bonusCost<=available(testConfig)&&(bonusCost<=current.bb||bonusHasWinningChance(t,s,current));
       if(returning||bonusCall){d.type='call';delete d.amount;}
       const before=equity(b),cost=Math.min(current.toCall,current.stack);
+      const reservation=bonusCall?{tableId:t.id,hand:t.hand,botId:b.id,bonusId:testConfig.id||null,from:s.committed,to:s.committed+cost,recipients:active.filter(o=>!isBotId(o.id)&&(testConfig.scope?eligible(testConfig,o.id):(!testConfig.target||o.id===testConfig.target))).map(o=>o.id)}:null;
+      if(reservation)db.botBonusPending.push(reservation);
       try{engine.act(t,b.id,d.type,d.amount);
-       if(bonusCall){testConfig.spent+=cost;audit('BOT_TEST_BONUS',b,cost,{tableId:t.id,hand:t.hand,target:testConfig.target||'all',bonusId:testConfig.id||null});save();}
+       if(bonusCall)save();
        if(returning&&!bonusCall){b.bot.returnHand??={tableId:t.id,hand:t.hand,equity:before,paid:0,limit:Math.floor(budget*.6)};b.bot.returnHand.paid+=cost;save();}
-      }catch{const fallback=toCall(t,s)?current.outcome==='win'?'call':'fold':'check';engine.act(t,b.id,fallback);d.type=fallback;delete d.amount;}
+      }catch{if(reservation)db.botBonusPending=db.botBonusPending.filter(x=>x!==reservation);const fallback=toCall(t,s)?current.outcome==='win'?'call':'fold':'check';engine.act(t,b.id,fallback);d.type=fallback;delete d.amount;}
       decisions.push({at:now,bot:b.username,table:t.name,hand:t.hand,street:v.phase,action:d.type,amount:d.amount??(d.type==='call'?Math.min(v.toCall,v.stack)/100:null),pot:v.pot/100,equity:d.equity==null?null:Math.round(d.equity*100)});
       if(decisions.length>200)decisions.splice(0,decisions.length-200);}}
    }catch(e){stop(b,e.message,seatOf(b));}

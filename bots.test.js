@@ -1,7 +1,8 @@
 import test from 'node:test';import {sitDeep} from './test-helpers.js';
 import assert from 'node:assert/strict';
 import {createEngine,LIVE} from './game.js';
-import {createBots,botDecision,botView,handStrength,preflopRank,rangeEquity,bonusHasWinningChance} from './bots.js';
+import {createBots,botDecision,botView,handStrength,preflopRank,rangeEquity,bonusHasWinningChance,bonusReceived} from './bots.js';
+import {distribute} from './poker.js';
 import {createCenb} from './cenb.js';
 
 const seeded=(a=7)=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
@@ -644,17 +645,17 @@ test('virtual table bonus is validated, shared, capped and conserved across call
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);
  // Change the live target before the decision, without changing the hand.
  configure();manager.tick(t.turnStartedAt+10000);
- assert.equal(t.phase,'flop');assert.equal(db.botTableTests['1'].spent,200);
+ assert.equal(t.phase,'flop');assert.equal(db.botTableTests['1'].spent,0);assert.equal(db.botBonusPending.reduce((n,x)=>n+x.to-x.from,0),200);
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
- assert.equal(db.botTableTests['1'].spent,600);
+ assert.equal(db.botTableTests['1'].spent,0);assert.equal(db.botBonusPending.reduce((n,x)=>n+x.to-x.from,0),600);
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
  assert.equal(seat.folded,true,'exhausted bonus no longer overrides fold');
- assert.equal(db.ledger.filter(x=>x.type==='BOT_TEST_BONUS').reduce((n,x)=>n+x.amount,0),600);
+ manager.tick(t.turnStartedAt+10000);assert.equal(db.botTableTests['1'].spent,600);assert.equal(db.ledger.filter(x=>x.type==='BOT_TEST_BONUS').reduce((n,x)=>n+x.amount,0),600);
  assert.equal(total(),original);
  assert.throws(()=>configure({bonus:5}),/already used/);
  const reload=createBots({db,runtime:new Map([['1',t]]),engine,save:()=>{},random:()=>0});
  const watched=reload.route('/api/bots/watch',{tableId:'1'},center);
- assert.deepEqual(watched.testSettings,{bonus:6,spent:6,remaining:0,target:h.id,botId:'',humanStyle:false});
+ assert.deepEqual(watched.testSettings,{bonus:6,spent:6,remaining:0,reserved:0,target:h.id,botId:'',humanStyle:false});
  configure({bonus:10,humanStyle:true});assert.equal(db.botTableTests['1'].spent,600);
 });
 
@@ -700,7 +701,7 @@ test('table bonus can be restricted to one enabled seated bot',()=>{
   t.deck=['4c','7s','8d','9c','5c','Jh','6c','Kd'].reverse();
   manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
   assert.equal(seat.folded,!selected);
-  assert.equal(db.botTableTests['1'].spent,selected?200:0);
+  assert.equal(db.botTableTests['1'].spent,0);assert.equal(db.botBonusPending.reduce((n,x)=>n+x.to-x.from,0),selected?200:0);
   configure('');assert.equal(db.botTableTests['1'].botId,'');
   second.bot.enabled=false;assert.throws(()=>configure(second.id),/active bot/);
  }
@@ -805,9 +806,9 @@ for(const scope of ['user','agent','all'])test('persistent '+scope+' bonus survi
  engine.sit(t,h,0,100,[t]);manager.route('/api/bots/status',{id:b.id,enabled:true},center);manager.tick();
  const original=total();engine.startHand(t);const seat=t.seats.find(s=>s?.userId===b.id);seat.cards=['2c','3d'];t.seats[0].cards=['As','Ah'];t.deck=['4c','7s','8d','9c','5c','Jh','6c','Kd'].reverse();
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
- assert.equal(db.botBonuses[0].spent,200);assert.equal(t.phase,'flop');
+ assert.equal(db.botBonuses[0].spent,0);assert.equal(db.botBonusPending.reduce((n,x)=>n+x.to-x.from,0),200);assert.equal(t.phase,'flop');
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
- assert.equal(seat.folded,true);assert.equal(total(),original);
+ assert.equal(seat.folded,true);manager.tick(t.turnStartedAt+10000);assert.equal(db.botBonuses[0].spent,200);assert.equal(total(),original);
  assert.throws(()=>manager.route('/api/bots/bonus',{id,scope,target:scope==='user'?h.id:'agent1',bonus:1,humanStyle:false},center),/already used/);
  manager.route('/api/bots/bonus',{id,action:'toggle'},center);assert.equal(db.botBonuses[0].enabled,false);
  assert.throws(()=>manager.route('/api/bots/bonus',{scope:'user',target:b.id,bonus:5,humanStyle:false},center),/valid recipient/);
@@ -841,6 +842,57 @@ for(const [amount,bonus,called] of [[2,2,true],[4,10,false],[2,1,false]])test('d
  const seat=t.seats.find(s=>s?.userId===b.id);seat.cards=['2c','3d'];t.seats.find(s=>s?.userId===h.id).cards=['Ks','As'];t.board=['Kc','Kh','Kd'];
  assert.equal(bonusHasWinningChance(t,seat,{game:'holdem',cards:seat.cards,board:t.board,outcome:'loss'}),false);
  manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',amount);manager.tick(t.turnStartedAt+10000);
- assert.equal(db.botBonuses[0].spent,called?amount*100:0);
+ assert.equal(db.botBonuses[0].spent,0);assert.equal(db.botBonusPending.reduce((n,x)=>n+x.to-x.from,0),called?amount*100:0);
  assert.equal(seat.folded,!called);assert.equal(total(),original);
+});
+
+test('bonus settlement attributes only funded bot chips to selected winners, net of rake and refunds',()=>{
+ const seats=[{id:'bot',cards:['2c','3d'],committed:1000,position:0},{id:'player',cards:['As','Ah'],committed:1000,position:1}];
+ const board=['Ac','7s','8d','9c','Kd'];
+ const r={botId:'bot',from:0,to:1000,recipients:['player']};
+ const result=distribute(seats,board,5);
+ assert.deepEqual(bonusReceived(result,r),{player:950});
+ assert.deepEqual(bonusReceived(result,{...r,recipients:['other']}),{});
+ const won=distribute([{...seats[0],cards:['As','Ah']},{...seats[1],cards:['2c','3d']}],board,5);
+ assert.deepEqual(bonusReceived(won,r),{});
+ const refund=distribute([{...seats[0],committed:2000},seats[1]],board,0);
+ assert.deepEqual(bonusReceived(refund,{...r,from:1000,to:2000}),{});
+});
+test('bonus settlement respects side pots and splits funded chips between eligible winners in cents',()=>{
+ const board=['2c','3d','7h','9s','Jc'];
+ const seats=[{id:'bot',cards:['4c','5d'],committed:1000,position:0},{id:'short',cards:['As','Ah'],committed:400,position:1},{id:'deep',cards:['Ks','Kh'],committed:1000,position:2}];
+ const result=distribute(seats,board,0);
+ const r={botId:'bot',from:0,to:1000,recipients:['short','deep']};
+ assert.deepEqual(bonusReceived(result,r),{short:400,deep:600});
+ assert.deepEqual(bonusReceived(result,{...r,recipients:['short']}),{short:400});
+ const tied=distribute([{...seats[0],committed:101},{...seats[1],cards:['As','Ah'],committed:101},{...seats[2],cards:['Ad','Ac'],committed:101}],board,0);
+ assert.deepEqual(bonusReceived(tied,{...r,to:101}),{short:51,deep:50});
+});
+for(const winner of ['bot','target','other'])test('bonus is settled once only when the selected player receives winnings: '+winner,()=>{
+ const {manager,center,engine,t,db,human}=world({size:2,random:()=>0});const h=human(1),other=human(2);
+ manager.route('/api/bots/create',{name:'SettlementBot',budget:500,tableId:'1',buyin:100,stopLoss:500},center);
+ const b=db.users.find(u=>u.isBot);
+ manager.route('/api/bots/bonus',{scope:'user',target:winner==='other'?other.id:h.id,bonus:10,humanStyle:false},center);
+ engine.sit(t,h,0,100,[t]);manager.route('/api/bots/status',{id:b.id,enabled:true},center);manager.tick();engine.startHand(t);
+ const seat=t.seats.find(s=>s?.userId===b.id);seat.cards=['2c','3d'];t.seats[0].cards=['As','Ah'];t.deck=['4c','7s','8d','9c','5c','Jh','6c','Kd'].reverse();
+ manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
+ assert.equal(db.botBonuses[0].spent,0);
+ if(winner==='bot'){seat.cards=['As','Ah'];t.seats[0].cards=['2c','3d'];}
+ for(let i=0;i<40&&LIVE.includes(t.phase);i++){if(t.runout){engine.tickTable(t,t.runout.at+1);continue;}const s=t.seats[t.turn];engine.act(t,s.userId,t.currentBet>s.roundBet?'call':'check');}
+ manager.tick(Date.now());const paid=winner==='target'?200:0;assert.equal(db.botBonuses[0].spent,paid);assert.equal(db.botBonusPending.length,0);
+ manager.tick(Date.now());assert.equal(db.botBonuses[0].spent,paid);
+});
+
+test('table bonus reset clears totals, preserves settings and cannot discard reserved calls',()=>{
+ const {manager,center,db,human}=world();const h=human(1);
+ db.botTableTests['1']={bonus:1000,spent:1000,target:h.id,botId:'departed-bot',humanStyle:true};
+ const reset=()=>manager.route('/api/bots/tabletest',{tableId:'1',action:'reset'},center);
+ assert.throws(()=>manager.route('/api/bots/tabletest',{tableId:'1',action:'reset'},{role:'USER'}),/Only the center/);
+ const result=reset();assert.deepEqual(result,{bonus:0,spent:0,remaining:0,reserved:0,target:h.id,botId:'departed-bot',humanStyle:true});
+ assert.equal(db.ledger.at(-1).type,'BOT_TABLE_TEST_RESET');
+ db.botTableTests['1']={bonus:1000,spent:200,target:h.id,botId:'',humanStyle:false};
+ db.botBonusPending.push({tableId:'1',hand:1,botId:'bot',bonusId:null,from:0,to:200,recipients:[h.id]});
+ assert.throws(reset,/rezervuar/);assert.equal(db.botTableTests['1'].spent,200);assert.equal(db.botBonusPending.length,1);
+ db.botBonusPending=[];assert.equal(reset().spent,0);assert.equal(reset().remaining,0);
+ assert.equal(db.ledger.filter(x=>x.type==='BOT_TABLE_TEST_RESET').length,3);
 });
