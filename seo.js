@@ -370,7 +370,7 @@ footer{color:var(--muted);font-size:14px;padding-top:30px;padding-bottom:40px;bo
 const T={en:{home:'Home',guides:'Guides',play:'Play now',cta:'Ready for the table?',ctaText:'Create your free account and take a seat at a Texas Hold’em or Omaha table in seconds.',faq:'Frequently asked questions',related:'Read next',resp:'Suprem Poker is a private platform played with virtual credit, for adults over 18 only. Play responsibly.',updated:'Updated'}};
 
 export function guideHtml(g){const t=T.en,url=SITE+'/'+g.slug;
- const ld=[{'@context':'https://schema.org','@type':'Article',headline:g.h1,description:g.description,inLanguage:'en',dateModified:UPDATED,mainEntityOfPage:url,image:SITE+'/home-table.webp',author:{'@type':'Organization',name:'Suprem Poker',url:SITE},publisher:{'@type':'Organization',name:'Suprem Poker',logo:{'@type':'ImageObject',url:SITE+'/icon-512.png'}}},
+ const ld=[{'@context':'https://schema.org','@type':'Article',headline:g.h1,description:g.description,inLanguage:'en',dateModified:UPDATED,mainEntityOfPage:url,image:SITE+'/home-table.webp',author:{'@type':'Organization',name:'Suprem Poker',url:SITE},publisher:{'@type':'Organization',name:'Suprem Poker',url:SITE,sameAs:['https://www.instagram.com/suprempoker/'],logo:{'@type':'ImageObject',url:SITE+'/icon-512.png'}}},
   {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:t.home,item:SITE+'/'},{'@type':'ListItem',position:2,name:g.h1,item:url}]},
   ...(g.faq?.length?[{'@context':'https://schema.org','@type':'FAQPage',mainEntity:g.faq.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))}]:[])];
  return `<!doctype html>
