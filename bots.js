@@ -3,7 +3,7 @@ import {centerFunds} from './credit.js';
 import {Worker} from 'node:worker_threads';
 import {LIVE,canRaise,toCall,maxRaiseTo,fail} from './game.js';
 import {decide,handStrength,rangeEquity,preflopRank,STYLES} from './bot-brain.js';
-import {evaluateHand,compare} from './poker.js';
+import {evaluateHand,compare,ranks,suits} from './poker.js';
 import {returnBudget,returnDecision} from './bot-returns.js';
 import {AVATARS,avatarExists} from './public/avatars.js';
 export {handStrength,rangeEquity,preflopRank,STYLES};
@@ -39,6 +39,23 @@ export function handOutcome(t,s){
    const c=compare(evaluateHand(t.game||'holdem',o.cards,board),score);if(c>0)return 'loss';if(c===0)tied=true;}
   return tied?'tie':'win';
  }catch{return 'unknown';}
+}
+// A bonus may fund even a one-out draw, but not a hand that cannot win.
+// Check possible boards, independently of the deck's actual future runout.
+export function bonusHasWinningChance(t,s,v){
+ if(v.board.length<3)return true;
+ const opponents=t.seats.filter(o=>o&&o!==s&&o.inHand&&!o.folded);
+ if(!opponents.length)return false;
+ if(v.outcome===undefined){
+  // Human mode continues to use public information and modelled ranges only.
+  return rangeEquity(v,v.opponents.filter(o=>!o.folded),160,Math.random)>0;
+ }
+ const dead=new Set([...v.cards,...v.board,...opponents.flatMap(o=>o.cards)]);
+ const available=[];for(const suit of suits)for(const rank of ranks){const c=rank+suit;if(!dead.has(c))available.push(c);}
+ const board=[...v.board],game=v.game||'holdem';
+ const wins=()=>{const score=evaluateHand(game,v.cards,board);return opponents.every(o=>compare(score,evaluateHand(game,o.cards,board))>0);};
+ const visit=start=>{if(board.length===5)return wins();for(let i=start;i<available.length;i++){board.push(available[i]);const win=visit(i+1);board.pop();if(win)return true;}return false;};
+ return visit(0);
 }
 export function botClashView(v,isBotId,mode='balanced',capBB=0){
  const active=v.opponents.filter(o=>!o.folded);
@@ -77,8 +94,12 @@ export function createBots({db,runtime,engine,save,olderRake,store=null,random=M
  const isBotId=id=>!!db.users.find(u=>u.id===id)?.isBot;
  const isHuman=s=>s&&!isBotId(s.userId);
  const tableTests=db.botTableTests??={};
+ const bonuses=db.botBonuses??=[];
+ const eligible=(c,id)=>{const u=db.users.find(u=>u.id===id&&!u.isBot&&u.role==='USER');return !!u&&(c.scope==='all'||c.scope==='user'&&c.target===id||c.scope==='agent'&&u.parentId===c.target);};
+ const bonusView=()=>({players:db.users.filter(u=>u.role==='USER'&&!u.isBot).map(u=>({id:u.id,name:u.username})),agents:db.users.filter(u=>u.role==='AGENT'&&!u.isBot).map(u=>({id:u.id,name:u.username})),bonuses:bonuses.map(c=>({...c,bonus:c.bonus/100,spent:c.spent/100,remaining:Math.max(0,c.bonus-c.spent)/100}))});
+
  const testInfo=t=>{const c=tableTests[t.id]||{};return {bonus:(c.bonus||0)/100,spent:(c.spent||0)/100,remaining:Math.max(0,(c.bonus||0)-(c.spent||0))/100,target:c.target||'',botId:c.botId||'',humanStyle:!!c.humanStyle};};
- const decisionView=(t,s,b)=>{const v=botClashView(botView(t,s,profileOf),isBotId,b.bot.botClash||'balanced',g.clashCapBB);if(tableTests[t.id]?.humanStyle)delete v.outcome;return v;};
+ const decisionView=(t,s,b)=>{const v=botClashView(botView(t,s,profileOf),isBotId,b.bot.botClash||'balanced',g.clashCapBB);if(tableTests[t.id]?.humanStyle||bonuses.some(c=>c.enabled&&c.humanStyle&&c.bonus>c.spent&&v.opponents.some(o=>!o.folded&&eligible(c,o.id))))delete v.outcome;return v;};
  const cents=(v,label,zero=false)=>{const n=Math.round(Number(v)*100);if(!Number.isSafeInteger(n)||n<0||(!zero&&n===0))fail(label+(zero?' must be 0 or more':' must be a positive amount'));return n;};
 
  // ---- House limits ----
@@ -447,6 +468,20 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
    else fail('Unknown wallet action');save();return {ok:true,wallets:wallets()};}
   if(p==='/api/bots/profit')return profitReport(body);
   if(p==='/api/bots/report')return botReport(body);
+  if(p==='/api/bots/bonuses')return bonusView();
+  if(p==='/api/bots/bonus'){
+   const old=body.id?bonuses.find(c=>c.id===body.id):null;if(body.id&&!old)fail('Bonus not found',404);
+   if(body.action==='toggle'){if(!old)fail('Bonus not found',404);old.enabled=!old.enabled;}
+   else{const scope=String(body.scope||''),target=String(body.target||''),bonus=cents(body.bonus,'Bonus',true);
+    if(!['all','user','agent'].includes(scope))fail('Choose a bonus scope');
+    if(scope!=='all'&&!db.users.some(u=>u.id===target&&!u.isBot&&u.role===(scope==='user'?'USER':'AGENT')))fail('Choose a valid recipient');
+    if(typeof body.humanStyle!=='boolean')fail('Invalid human style');
+    if(old&&(old.scope!==scope||old.target!==(scope==='all'?'':target)))fail('Create a new bonus to change recipients');
+    if(bonus<(old?.spent||0))fail('Bonus cannot be less than credit already used');
+    const c=old||{id:crypto.randomUUID(),spent:0,createdAt:Date.now(),enabled:true};Object.assign(c,{scope,target:scope==='all'?'':target,bonus,humanStyle:body.humanStyle});if(!old)bonuses.push(c);
+   }
+   audit('BOT_BONUS',u,0,{bonusId:old?.id||bonuses.at(-1)?.id,action:body.action||'save'});save();return bonusView();
+  }
   if(p==='/api/bots/tabletest'){const t=runtime.get(String(body.tableId||''));if(!t)fail('Table not found',404);
    const old=tableTests[t.id]||{bonus:0,spent:0},bonus=cents(body.bonus,'Bonus',true),target=String(body.target||'');
    if(target&&!t.seats.some(s=>s&&!s.sittingOut&&s.userId===target&&db.users.some(u=>u.id===s.userId&&!u.isBot&&u.role==='USER')))fail('Invalid bonus player: select a player at this table');
@@ -632,14 +667,16 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
       const humanOnly=current.opponents.filter(o=>!o.folded).every(o=>!isBotId(o.id));
       const budget=returnBudget(b.bot,equity(b),g.returnPercent);
       const returning=d.type==='fold'&&humanOnly&&returnDecision(current,budget,random,b.bot.returnHand);
-      const testConfig=tableTests[t.id],active=current.opponents.filter(o=>!o.folded);
+      const active=current.opponents.filter(o=>!o.folded);
+      const testConfig=bonuses.find(c=>c.enabled&&c.bonus-c.spent>=Math.min(current.toCall,current.stack)&&active.some(o=>eligible(c,o.id)))||tableTests[t.id];
       const bonusCost=Math.min(current.toCall,current.stack);
-      // Virtual test budget caps extra calls, not the eventual winnings of a player.
-      const bonusCall=testConfig&&(!testConfig.botId||testConfig.botId===b.id)&&active.some(o=>!isBotId(o.id)&&(!testConfig.target||o.id===testConfig.target))&&d.type==='fold'&&bonusCost>0&&bonusCost<=testConfig.bonus-testConfig.spent;
+      // Calls up to one big blind may use bonus even when drawing dead.
+      // Larger calls need a winning chance; every bonus call must fit the remaining fund.
+      const bonusCall=testConfig&&(!testConfig.botId||testConfig.botId===b.id)&&active.some(o=>!isBotId(o.id)&&(testConfig.scope?eligible(testConfig,o.id):(!testConfig.target||o.id===testConfig.target)))&&d.type==='fold'&&bonusCost>0&&bonusCost<=testConfig.bonus-testConfig.spent&&(bonusCost<=current.bb||bonusHasWinningChance(t,s,current));
       if(returning||bonusCall){d.type='call';delete d.amount;}
       const before=equity(b),cost=Math.min(current.toCall,current.stack);
       try{engine.act(t,b.id,d.type,d.amount);
-       if(bonusCall){testConfig.spent+=cost;audit('BOT_TEST_BONUS',b,cost,{tableId:t.id,hand:t.hand,target:testConfig.target||'all'});save();}
+       if(bonusCall){testConfig.spent+=cost;audit('BOT_TEST_BONUS',b,cost,{tableId:t.id,hand:t.hand,target:testConfig.target||'all',bonusId:testConfig.id||null});save();}
        if(returning&&!bonusCall){b.bot.returnHand??={tableId:t.id,hand:t.hand,equity:before,paid:0,limit:Math.floor(budget*.6)};b.bot.returnHand.paid+=cost;save();}
       }catch{const fallback=toCall(t,s)?current.outcome==='win'?'call':'fold':'check';engine.act(t,b.id,fallback);d.type=fallback;delete d.amount;}
       decisions.push({at:now,bot:b.username,table:t.name,hand:t.hand,street:v.phase,action:d.type,amount:d.amount??(d.type==='call'?Math.min(v.toCall,v.stack)/100:null),pot:v.pot/100,equity:d.equity==null?null:Math.round(d.equity*100)});

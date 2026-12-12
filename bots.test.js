@@ -1,7 +1,7 @@
 import test from 'node:test';import {sitDeep} from './test-helpers.js';
 import assert from 'node:assert/strict';
 import {createEngine,LIVE} from './game.js';
-import {createBots,botDecision,botView,handStrength,preflopRank,rangeEquity} from './bots.js';
+import {createBots,botDecision,botView,handStrength,preflopRank,rangeEquity,bonusHasWinningChance} from './bots.js';
 import {createCenb} from './cenb.js';
 
 const seeded=(a=7)=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};
@@ -790,4 +790,57 @@ test('a real player sitting down or getting up makes no bot leave or come',()=>{
  engine.leave(t,h);ticks(5);
  assert.deepEqual(bots(),before,'the player got up: no bot sat down');assert.ok(!seatOf(spare),'the spare bot stays out');
  function seatOf(u){return t.seats.some(s=>s?.userId===u.id);}
+});
+
+for(const scope of ['user','agent','all'])test('persistent '+scope+' bonus survives offline and restart, caps calls and conserves credit',()=>{
+ const {manager,center,engine,t,db,human,total}=world({size:2,random:()=>0});
+ const h=human(1);h.parentId='agent1';db.users.push({id:'agent1',username:'Agent',role:'AGENT',balance:0});
+ manager.route('/api/bots/create',{name:'PersistentBot',budget:500,tableId:'1',buyin:100,stopLoss:500},center);
+ const b=db.users.find(u=>u.isBot);
+ const result=manager.route('/api/bots/bonus',{scope,target:scope==='user'?h.id:'agent1',bonus:2,humanStyle:false},center);
+ const id=result.bonuses[0].id;
+ assert.equal(result.bonuses[0].remaining,2);assert.equal(t.seats.filter(Boolean).length,0);
+ const reload=createBots({db,runtime:new Map([['1',t]]),engine,save:()=>{},random:()=>0});
+ assert.equal(reload.route('/api/bots/bonuses',{},center).bonuses[0].id,id);
+ engine.sit(t,h,0,100,[t]);manager.route('/api/bots/status',{id:b.id,enabled:true},center);manager.tick();
+ const original=total();engine.startHand(t);const seat=t.seats.find(s=>s?.userId===b.id);seat.cards=['2c','3d'];t.seats[0].cards=['As','Ah'];t.deck=['4c','7s','8d','9c','5c','Jh','6c','Kd'].reverse();
+ manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
+ assert.equal(db.botBonuses[0].spent,200);assert.equal(t.phase,'flop');
+ manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',4);manager.tick(t.turnStartedAt+10000);
+ assert.equal(seat.folded,true);assert.equal(total(),original);
+ assert.throws(()=>manager.route('/api/bots/bonus',{id,scope,target:scope==='user'?h.id:'agent1',bonus:1,humanStyle:false},center),/already used/);
+ manager.route('/api/bots/bonus',{id,action:'toggle'},center);assert.equal(db.botBonuses[0].enabled,false);
+ assert.throws(()=>manager.route('/api/bots/bonus',{scope:'user',target:b.id,bonus:5,humanStyle:false},center),/valid recipient/);
+});
+
+test('bonus accepts a single winning out despite a losing runout and rejects drawing dead',()=>{
+ const bot={cards:['Ac','Ad'],inHand:true,folded:false},opponent={cards:['Ks','Kh'],inHand:true,folded:false};
+ const t={game:'holdem',board:['Kc','Kd','As','3d'],seats:[bot,opponent]};
+ const view=()=>({game:'holdem',cards:bot.cards,board:t.board,outcome:'loss'});
+ // The last ace is a winning out, even though the actual runout says loss.
+ assert.equal(bonusHasWinningChance(t,bot,view()),true);
+ opponent.cards=['Ks','Kd'];t.board=['Kc','Kh','2h','3d'];
+ assert.equal(bonusHasWinningChance(t,bot,view()),false,'quads cannot be beaten by one remaining card');
+ t.board=['Kc','Kh','2h','3d','4s'];
+ assert.equal(bonusHasWinningChance(t,bot,view()),false,'no winning chance on the river');
+ t.board=['2c','3c','4c','5c','6c'];bot.cards=['Ad','Ah'];opponent.cards=['Kd','Kh'];
+ assert.equal(bonusHasWinningChance(t,bot,view()),false,'a board-only tie is not a chance to win');
+});
+
+for(const [amount,bonus,called] of [[2,2,true],[4,10,false],[2,1,false]])test('drawing-dead bonus call: amount '+amount+', fund '+bonus,()=>{
+ const {manager,center,engine,t,db,human,total}=world({size:2,random:()=>0});
+ const h=human(1);
+ manager.route('/api/bots/create',{name:'SmallCallBot',budget:500,tableId:'1',buyin:100,stopLoss:500},center);
+ const b=db.users.find(u=>u.isBot);
+ manager.route('/api/bots/bonus',{scope:'user',target:h.id,bonus,humanStyle:false},center);
+ engine.sit(t,h,0,100,[t]);manager.route('/api/bots/status',{id:b.id,enabled:true},center);manager.tick();
+ const original=total();engine.startHand(t);
+ t.seats.find(s=>s?.userId===b.id).cards=['2c','3d'];t.seats.find(s=>s?.userId===h.id).cards=['As','Ah'];t.deck=['4c','7s','8d','9c','5c','Jh','6c','Kd'].reverse();
+ manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'call');manager.tick(t.turnStartedAt+10000);
+ assert.equal(t.phase,'flop');
+ const seat=t.seats.find(s=>s?.userId===b.id);seat.cards=['2c','3d'];t.seats.find(s=>s?.userId===h.id).cards=['Ks','As'];t.board=['Kc','Kh','Kd'];
+ assert.equal(bonusHasWinningChance(t,seat,{game:'holdem',cards:seat.cards,board:t.board,outcome:'loss'}),false);
+ manager.tick(t.turnStartedAt+10000);engine.act(t,h.id,'raise',amount);manager.tick(t.turnStartedAt+10000);
+ assert.equal(db.botBonuses[0].spent,called?amount*100:0);
+ assert.equal(seat.folded,!called);assert.equal(total(),original);
 });

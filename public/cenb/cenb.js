@@ -42,7 +42,7 @@ async function start(){$('#login').classList.add('hidden');$('#app').classList.r
 function goTable(id){if(!id)return;if(!token||!data){pendingTable=id;return;}try{$('#tabs [data-tab="tables"]')?.click();openLive(String(id));}catch{}}
 
 // ---- Tabs ----
-$('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;$$('#tabs [data-tab]').forEach(x=>x.classList.toggle('on',x===b));$$('[data-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.pane!==tab));};
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;if(tab==='bonus')loadBonuses();$$('#tabs [data-tab]').forEach(x=>x.classList.toggle('on',x===b));$$('[data-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.pane!==tab));};
 
 // ---- Settings shared by "one bot", "many bots" and "edit" ----
 function botClashField(c={}){
@@ -518,3 +518,11 @@ function pushAsk(sub){const box=$('#pushAsk');if(!box)return;const hide=()=>{box
  // Already allowed but not on yet (e.g. after reinstalling): turned on without asking again.
  if(Notification.permission==='granted'&&!pushAsk.tried){pushAsk.tried=true;enablePush().catch(()=>{});return hide();}
  box.dataset.go='1';show('<b>Ndiz njoftimet në këtë pajisje</b>Merr njoftim në telefon (edhe me ekran të bllokuar) sa herë një lojtar real ulet në tavolinë.');}
+
+let bonusData=null;
+function bonusTargets(){const f=$('#bonusForm'),scope=f.scope.value;$('#bonusTargetLabel').classList.toggle('hidden',scope==='all');f.target.innerHTML=(scope==='agent'?bonusData?.agents:bonusData?.players)?.map(u=>'<option value="'+safe(u.id)+'">'+safe(u.name)+'</option>').join('')||'';}
+function renderBonuses(r){bonusData=r;bonusTargets();$('#bonusList').innerHTML=table(['Përfituesi','Fondi','Përdorur','Mbetur','Gjendja','Veprime'],r.bonuses.map(c=>{const name=c.scope==='all'?'Të gjithë lojtarët':(c.scope==='agent'?'Agjenti: ':'Lojtari: ')+((c.scope==='agent'?r.agents:r.players).find(u=>u.id===c.target)?.name||c.target);return '<tr><td>'+safe(name)+'</td><td>'+eur(c.bonus)+'</td><td>'+eur(c.spent)+'</td><td>'+eur(c.remaining)+'</td><td>'+(c.enabled?(c.remaining>0?'Aktiv':'Përfunduar'):'Pezulluar')+'</td><td><button class="small" data-bonus-toggle="'+safe(c.id)+'">'+(c.enabled?'Pezullo':'Aktivizo')+'</button> <button class="small" data-bonus-add="'+safe(c.id)+'">Shto fond</button></td></tr>';}));}
+async function loadBonuses(){try{renderBonuses(await api('bots/bonuses'));}catch(e){toast(e.message,true);}}
+$('#bonusForm').scope.onchange=bonusTargets;
+$('#bonusForm').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{renderBonuses(await api('bots/bonus',{scope:f.scope.value,target:f.target.value,bonus:f.bonus.value,humanStyle:f.humanStyle.checked}));f.bonus.value='';toast('Bonusi u ruajt');}catch(e){toast(e.message,true);}finally{b.disabled=false;}};
+$('#bonusList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const id=b.dataset.bonusToggle||b.dataset.bonusAdd,c=bonusData.bonuses.find(c=>c.id===id);if(!c)return;let body={id,action:'toggle'};if(b.dataset.bonusAdd){const value=prompt('Shuma shtesë (€)');if(value===null)return;const n=Number(value);if(!Number.isFinite(n)||n<=0)return toast('Shuma duhet të jetë pozitive',true);body={id,scope:c.scope,target:c.target,bonus:Math.round((c.bonus+n)*100)/100,humanStyle:c.humanStyle};}b.disabled=true;try{renderBonuses(await api('bots/bonus',body));}catch(e){toast(e.message,true);b.disabled=false;}};
