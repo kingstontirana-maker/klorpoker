@@ -1,8 +1,11 @@
 // SEO: robots.txt, sitemap.xml and the guide pages (in English, for players everywhere) that search engines can read
 // without running the app. Each guide is plain HTML made on the server from the list below.
+import {createHash} from 'node:crypto';
 export const SITE='https://suprempoker.com';
+// IndexNow (Bing, Yandex, Seznam, Naver): a public key, served at /<key>.txt to prove the site is ours.
+export const INDEXNOW_KEY='0405b5ecc4ce7fbfa2c3dc7f6b5ab1c0';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const UPDATED='2026-12-03';
+const UPDATED='2026-12-26';
 
 // A guide: slug, title, description, h1, intro,
 // sections [heading, html], frequent questions [question, answer] and related guides.
@@ -193,15 +196,21 @@ export const GUIDES=[
    ['How does Suprem Poker shuffle the cards?','With the Fisher–Yates shuffle and a cryptographic random number generator, with a new shuffle for every hand.']],
   related:['poker-odds-and-outs','play-poker-online','how-to-play-poker','texas-holdem-rules']},
 
- {slug:'mobile-poker',title:'Mobile Poker – Play Texas Hold’em on Your Phone, No Download | Suprem Poker',
-  description:'Play poker on your phone or tablet straight from the browser: no app store download, one-handed controls, and add-to-home-screen for an app-like experience.',
-  h1:'Mobile poker on your phone',intro:'You don’t need an app store download to play poker on your phone. Suprem Poker runs in the mobile browser with a table built for small screens.',
+ {slug:'mobile-poker',title:'Mobile Poker – Play on Your Phone or Tablet, No Download | Suprem Poker',
+  description:'Play online poker on your phone or tablet straight from the browser: no app store download, one-handed controls, iPad and Android tablet support, real money tables.',
+  h1:'Mobile poker on your phone and tablet',intro:'You don’t need an app store download to play poker on your phone or tablet. Suprem Poker runs in the mobile browser with a table built for touch screens, from small phones to large tablets.',
+  alt:{de:'de/poker-mobil-spielen'},
   sections:[
    ['Built for phones','<ul><li>Big cards and buttons you can reach with one thumb.</li><li>A bet slider and quick bet sizes for fast decisions.</li><li>Portrait and landscape layouts.</li></ul>'],
-   ['Add it to your home screen','<p><b>iPhone:</b> open the site in Safari, tap Share, then “Add to Home Screen”. <b>Android:</b> open it in Chrome, tap the menu, then “Add to Home screen”. It opens full screen like an app.</p>'],
-   ['Switch devices any time','<p>Start on your computer and continue on your phone with the same account. More on the games in <a href="/play-poker-online">play poker online</a>.</p>']],
-  faq:[['Do I need to download an app to play poker on my phone?','No. Suprem Poker works in the mobile browser, and you can add it to your home screen to open it like an app.']],
-  related:['play-poker-online','how-to-play-poker','texas-holdem-rules','is-online-poker-fair']},
+   ['Online poker on a tablet','<p>On an iPad or Android tablet the table uses the larger screen: bigger cards, more room for the bet controls and a clear view of every seat, even at 9-player tables. Open the site in Safari or Chrome and play – no app needed.</p>'],
+   ['Add it to your home screen','<p><b>iPhone and iPad:</b> open the site in Safari, tap Share, then “Add to Home Screen”. <b>Android:</b> open it in Chrome, tap the menu, then “Add to Home screen”. It opens full screen like an app.</p>'],
+   ['Which devices work?','<ul><li>iPhone and iPad with an up-to-date Safari.</li><li>Android phones and tablets with Chrome or another modern browser.</li><li>Windows, Mac and Linux computers.</li></ul>'],
+   ['Tips for mobile poker','<ul><li>Use Wi-Fi or a stable mobile connection – the turn timer keeps running.</li><li>Keep your time bank for big decisions.</li><li>Start at a 6-player or heads-up table if your screen is small.</li></ul>'],
+   ['Switch devices any time','<p>Start on your computer and continue on your phone with the same account. More on the games in <a href="/play-poker-online">play poker online</a> and the <a href="/real-money-poker-app">real money poker app</a>.</p>']],
+  faq:[['Do I need to download an app to play poker on my phone?','No. Suprem Poker works in the mobile browser, and you can add it to your home screen to open it like an app.'],
+   ['Can I play poker on a tablet?','Yes. Suprem Poker works on iPad and Android tablets in the browser, with a layout that uses the larger screen.'],
+   ['Can I play for real money on mobile?','Yes. The same account, cashier and real money tables are available on your phone and tablet.']],
+  related:['real-money-poker-app','play-poker-online','how-to-play-poker','is-online-poker-fair']},
 
  {slug:'poker-etiquette',title:'Poker Etiquette – Table Manners for Online Poker | Suprem Poker',
   description:'Online poker etiquette: act in turn, don’t slow-roll, keep the chat friendly, use your time bank wisely and respect other players at the table.',
@@ -227,30 +236,42 @@ export const GUIDES=[
    ['What is the minimum deposit?','The current minimum deposit and withdrawal are shown in the cashier.']],
   related:['crypto-poker','crypto-poker-deposits-withdrawals','usdt-poker','is-online-poker-fair']},
 
- {slug:'crypto-poker',title:'Crypto Poker – Play Online Poker with USDT Deposits & Withdrawals | Suprem Poker',
-  description:'Crypto poker with USDT: deposit on the Tron network, play Texas Hold’em and Omaha in real time, and withdraw to your own wallet. How it works, step by step.',
-  h1:'Crypto poker',intro:'Crypto poker means you fund your account and cash out with cryptocurrency instead of a bank card. On Suprem Poker the cashier works with USDT, the most used stablecoin.',
+ {slug:'crypto-poker',title:'Crypto Poker – Play Online Poker with USDT, Bitcoin & Crypto | Suprem Poker',
+  description:'Crypto poker explained: fund your account with USDT, play Texas Hold’em and Omaha for real money and withdraw to your own wallet. Coins, fees and safety.',
+  h1:'Crypto poker',intro:'Crypto poker means you fund your poker account and cash out with cryptocurrency instead of a bank card. On Suprem Poker the cashier works with USDT, the most used stablecoin, and you can use Bitcoin, Ethereum or almost any coin by swapping it to USDT first.',
+  alt:{de:'de/krypto-poker',ru:'ru/kripto-poker'},
   sections:[
-   ['Why USDT instead of Bitcoin','<p>USDT is a <b>stablecoin</b>: it follows the US dollar, so your bankroll does not jump up and down with the crypto market while you play. On the Tron network (TRC20) transfers are fast and the network fees are low. If you hold Bitcoin or another coin, you can exchange it for USDT and deposit that – see <a href="/bitcoin-poker">Bitcoin poker</a> and <a href="/how-to-buy-usdt-for-poker">how to buy USDT</a>.</p>'],
+   ['What is crypto poker?','<p>At a crypto poker site you send cryptocurrency to the cashier, your balance is credited, and you play normal cash games: <a href="/texas-holdem-real-money">No Limit Texas Hold’em</a> and <a href="/omaha-poker-real-money">Pot Limit Omaha</a>. When you want to cash out, the site sends crypto back to your own wallet. No bank card, no bank transfer and no card details shared with the poker room.</p>'],
+   ['Which coins can I use?','<table><thead><tr><th>Coin</th><th>How to play with it</th></tr></thead><tbody><tr><td><b>USDT (Tether) on Tron – TRC20</b></td><td>Deposit directly in the cashier.</td></tr><tr><td><b>Bitcoin (BTC)</b></td><td>Swap BTC to USDT on an exchange or in your wallet, then deposit. See <a href="/bitcoin-poker">Bitcoin poker</a>.</td></tr><tr><td><b>Ethereum (ETH)</b></td><td>Swap ETH to USDT and send it on TRC20. See <a href="/ethereum-poker">Ethereum poker</a>.</td></tr><tr><td>USDT on other networks (ERC20, BEP20…)</td><td>Move it to the Tron network first – only TRC20 is credited.</td></tr><tr><td>Other coins (LTC, SOL, TRX, XRP…)</td><td>Swap to USDT TRC20 first.</td></tr></tbody></table>'],
+   ['Why USDT instead of Bitcoin','<p>USDT is a <b>stablecoin</b>: it follows the US dollar, so your bankroll does not jump up and down with the crypto market while you play. On the Tron network (TRC20) transfers are fast and network fees are low. More in <a href="/usdt-poker">USDT poker</a>.</p>'],
    ['How crypto deposits work','<ol><li>In the cashier, choose how many USDT you want to deposit.</li><li>You get the platform’s TRC20 address and an exact amount to send (with a few cents added, which ties the transfer to your request).</li><li>Send exactly that amount of USDT on the Tron network.</li><li>As soon as the transfer is final on the blockchain, your balance is credited automatically.</li></ol>'],
-   ['How crypto withdrawals work','<p>Request a withdrawal in euros and enter your own USDT TRC20 address (it starts with “T”). The amount is held, reviewed, then paid in USDT to your address; the withdrawal is marked paid once the blockchain shows the full amount arrived.</p>'],
+   ['How crypto withdrawals work','<p>Request a withdrawal and enter your own USDT TRC20 address (it starts with “T”). The amount is held, reviewed, then paid in USDT to your address; the withdrawal is marked paid once the blockchain shows the full amount arrived.</p>'],
+   ['Crypto poker vs card deposits','<table><thead><tr><th></th><th>Crypto (USDT)</th><th>Bank card</th></tr></thead><tbody><tr><td>Card details shared</td><td>No</td><td>Yes</td></tr><tr><td>Deposit speed</td><td>Minutes</td><td>Instant, but often declined for poker</td></tr><tr><td>Withdrawals</td><td>Straight to your wallet</td><td>Bank transfer, often days</td></tr><tr><td>Works across borders</td><td>Yes</td><td>Depends on your bank</td></tr></tbody></table><p>Full comparison: <a href="/crypto-vs-card-poker-deposits">crypto vs card deposits</a>.</p>'],
+   ['How to choose a crypto poker site','<ul><li><b>A stablecoin cashier</b>, so your bankroll keeps its value.</li><li><b>Clear withdrawal rules</b> – how requests are reviewed and paid.</li><li><b>A fair shuffle</b> from a cryptographic random number generator (see <a href="/fair-play">fair play</a>).</li><li><b>Low stakes</b> to start small, and tables on your phone.</li><li><b>Responsible gaming</b> information and a way to contact support.</li></ul>'],
    ['Safety built in','<ul><li>Only real USDT is credited: fake tokens, “flash USDT” and failed transfers are never accepted.</li><li>Every transaction is recorded, so a transfer can never be counted twice.</li><li>Deposits are checked on the blockchain itself, not on a screenshot.</li></ul>'],
-   ['Important','<p>Send USDT <b>only on the Tron network (TRC20)</b>. Tokens sent on another network (for example ERC20 or BEP20) do not arrive at the right place and may be lost.</p>']],
+   ['Important','<p>Send USDT <b>only on the Tron network (TRC20)</b>. Tokens sent on another network (for example ERC20 or BEP20) do not arrive at the right place and may be lost. Crypto transfers cannot be reversed, so always double-check the address and the amount.</p>']],
   faq:[['What is crypto poker?','Online poker where deposits and withdrawals are made with cryptocurrency. On Suprem Poker the cashier uses USDT on the Tron network (TRC20).'],
-   ['Can I deposit Bitcoin?','The cashier accepts USDT (TRC20). You can exchange Bitcoin for USDT on an exchange and deposit the USDT.'],
-   ['How long does a crypto deposit take?','It is credited automatically once the transfer is final on the Tron blockchain, usually within a few minutes.']],
-  related:['usdt-poker','crypto-poker-deposits-withdrawals','real-money-poker','is-online-poker-fair']},
+   ['Can I deposit Bitcoin or Ethereum?','The cashier accepts USDT (TRC20). Swap your Bitcoin, Ethereum or other coins to USDT on an exchange or in your wallet, then deposit the USDT.'],
+   ['How long does a crypto deposit take?','It is credited automatically once the transfer is final on the Tron blockchain, usually within a few minutes.'],
+   ['Is crypto poker real money poker?','Yes. You play real money cash games, and your balance can be withdrawn to your own crypto wallet.'],
+   ['Is crypto poker legal?','It depends on the country you live in. Check the rules where you are before you play; Suprem Poker is for adults over 18 only.']],
+  related:['usdt-poker','bitcoin-poker','ethereum-poker','crypto-poker-deposits-withdrawals']},
 
- {slug:'usdt-poker',title:'USDT Poker – Play Poker with Tether (TRC20) | Suprem Poker',
-  description:'USDT poker on the Tron network (TRC20): why a stablecoin is the easiest way to fund online poker, low fees, fast deposits, and how to start playing.',
-  h1:'USDT poker (TRC20)',intro:'USDT (Tether) is the most used stablecoin in online poker. On Suprem Poker you deposit and withdraw USDT on the Tron network and play Texas Hold’em and Omaha in real time.',
+ {slug:'usdt-poker',title:'USDT Poker – Play Poker with Tether (USDT TRC20) | Suprem Poker',
+  description:'USDT and Tether poker on the Tron network (TRC20): why a stablecoin is the easiest way to fund online poker, networks compared, fees, and your first deposit.',
+  h1:'USDT poker (Tether, TRC20)',intro:'USDT (Tether) is the most used stablecoin in online poker. On Suprem Poker you deposit and withdraw USDT on the Tron network and play Texas Hold’em and Omaha for real money in real time.',
   sections:[
-   ['Why poker players use USDT','<ul><li><b>Stable value</b> – 1 USDT follows 1 US dollar, so your bankroll stays predictable.</li><li><b>Low fees</b> on the Tron network (TRC20).</li><li><b>Fast</b> – a transfer is final within minutes.</li><li><b>Available everywhere</b> – you can buy USDT on almost every exchange and many wallets.</li></ul>'],
+   ['Why poker players use USDT','<ul><li><b>Stable value</b> – 1 USDT follows 1 US dollar, so your bankroll stays predictable.</li><li><b>Low fees</b> on the Tron network (TRC20).</li><li><b>Fast</b> – a transfer is final within minutes.</li><li><b>Available everywhere</b> – you can buy USDT on almost every exchange and in many wallet apps.</li></ul>'],
+   ['USDT networks compared','<table><thead><tr><th>Network</th><th>Accepted at Suprem Poker</th><th>Typical fees</th></tr></thead><tbody><tr><td><b>Tron (TRC20)</b></td><td><b>Yes</b></td><td>Low</td></tr><tr><td>Ethereum (ERC20)</td><td>No</td><td>Often much higher</td></tr><tr><td>BNB Smart Chain (BEP20)</td><td>No</td><td>Low</td></tr><tr><td>Solana, Polygon and others</td><td>No</td><td>Varies</td></tr></tbody></table><p>It is the same USDT on every network, but a transfer only arrives if both sides use the same network. Always choose <b>TRC20</b>.</p>'],
+   ['Tether poker vs Bitcoin poker','<p>With Bitcoin, the value of your bankroll changes with the BTC price – you can win at the table and still lose money if the price drops. With Tether, 100 USDT stays about 100 dollars. That is why the Suprem Poker cashier uses USDT and why Bitcoin players swap to USDT first (see <a href="/bitcoin-poker">Bitcoin poker</a>).</p>'],
+   ['Your first USDT deposit, step by step','<ol><li>Buy USDT on an exchange or in a wallet app (guide: <a href="/how-to-buy-usdt-for-poker">how to buy USDT</a>).</li><li>Create your Suprem Poker account and open the cashier.</li><li>Choose the amount; copy the TRC20 address and the exact amount shown.</li><li>Send that exact amount on the <b>Tron (TRC20)</b> network.</li><li>Your balance is credited automatically once the transfer is final.</li></ol>'],
    ['Getting USDT','<ol><li>Buy USDT on an exchange or in a wallet app.</li><li>Choose the <b>Tron (TRC20)</b> network when you send it.</li><li>Make sure you have a little TRX in the sending wallet if it needs it for network fees.</li></ol>'],
-   ['Start playing','<p>Create your account, open the cashier and follow the <a href="/crypto-poker-deposits-withdrawals">deposit steps</a>. Then pick a <a href="/texas-holdem-rules">Texas Hold’em</a> or <a href="/omaha-poker-rules">Omaha</a> table at the stakes that suit you.</p>']],
+   ['Start playing','<p>Pick a <a href="/texas-holdem-rules">Texas Hold’em</a> or <a href="/omaha-poker-rules">Omaha</a> table at the stakes that suit you – from <a href="/micro-stakes-poker">micro stakes</a> upward. When you cash out, your USDT goes back to your own TRC20 address.</p>']],
   faq:[['Is USDT TRC20 the same as USDT ERC20?','It is the same token on different networks. Suprem Poker accepts USDT on Tron (TRC20) only; always choose TRC20 when you send.'],
-   ['Why use USDT for poker?','Its value follows the US dollar, fees on Tron are low and transfers are quick.']],
-  related:['crypto-poker','crypto-poker-deposits-withdrawals','real-money-poker','play-poker-online']},
+   ['What is Tether poker?','Online poker funded with Tether (USDT), a stablecoin that follows the US dollar. At Suprem Poker you deposit and withdraw USDT on the Tron network.'],
+   ['Why use USDT for poker?','Its value follows the US dollar, fees on Tron are low and transfers are quick.'],
+   ['Can I withdraw my winnings in USDT?','Yes. Withdrawals are paid in USDT to the TRC20 address you enter, after review.']],
+  related:['crypto-poker','crypto-poker-deposits-withdrawals','how-to-buy-usdt-for-poker','bitcoin-poker']},
 
  {slug:'crypto-poker-deposits-withdrawals',title:'How to Deposit and Withdraw USDT at an Online Poker Site | Suprem Poker',
   description:'Step-by-step guide to depositing and withdrawing USDT (TRC20) at Suprem Poker: exact amounts, the right network, confirmation times and common mistakes.',
@@ -284,16 +305,20 @@ export const GUIDES=[
   faq:[['Can I play Omaha poker for real money?','Yes. Suprem Poker has real money Pot Limit Omaha cash tables.'],['Is Omaha riskier than Hold’em?','Swings are usually bigger, because hands run closer together and pots grow faster.']],
   related:['omaha-poker-rules','real-money-poker','no-limit-vs-pot-limit','crypto-poker']},
 
- {slug:'bitcoin-poker',title:'Bitcoin Poker – Play Poker with Crypto (BTC to USDT) | Suprem Poker',
-  description:'Bitcoin poker explained: how crypto poker sites work, why a stablecoin cashier protects your bankroll, and how to use your Bitcoin to play on Suprem Poker.',
-  h1:'Bitcoin poker',intro:'Bitcoin poker means playing online poker funded with crypto instead of a bank card. Here is how it works, and how to use your BTC to play on Suprem Poker.',
+ {slug:'bitcoin-poker',title:'Bitcoin Poker – Play Online Poker with BTC (via USDT) | Suprem Poker',
+  description:'Bitcoin poker explained: how BTC poker sites work, why a stablecoin cashier protects your bankroll, and how to swap Bitcoin to USDT and play on Suprem Poker.',
+  h1:'Bitcoin poker',intro:'Bitcoin poker means playing online poker funded with crypto instead of a bank card. Here is how it works, why a stable bankroll matters, and how to use your BTC to play real money Texas Hold’em and Omaha on Suprem Poker.',
   sections:[
    ['How Bitcoin poker sites work','<p>You send crypto to the poker site, play, and withdraw back to your own wallet. No card details, no bank transfer, and payouts go straight to your wallet.</p>'],
-   ['Why our cashier uses a stablecoin','<p>Bitcoin’s price can move 5% in a day. If your poker bankroll is in BTC, you can lose money while you are winning at the tables. Suprem Poker’s cashier uses <a href="/usdt-poker">USDT</a>, a stablecoin that follows the US dollar, so your bankroll keeps its value.</p>'],
-   ['Using your Bitcoin to play','<ol><li>Exchange BTC for <b>USDT</b> on any major exchange or swap service.</li><li>Withdraw the USDT on the <b>Tron (TRC20)</b> network to the deposit address shown in the cashier.</li><li>Play, and when you withdraw you can exchange your USDT back to BTC.</li></ol><p>Full walkthrough: <a href="/crypto-poker-deposits-withdrawals">deposits and withdrawals</a>.</p>']],
-  faq:[['Can I deposit Bitcoin directly?','The cashier accepts USDT on the Tron network (TRC20). Exchange your Bitcoin for USDT first, then deposit it.'],
-   ['Why not keep my poker bankroll in Bitcoin?','Its price moves a lot; a stablecoin like USDT keeps your bankroll stable while you play.']],
-  related:['crypto-poker','usdt-poker','crypto-poker-deposits-withdrawals','real-money-poker']},
+   ['Why our cashier uses a stablecoin','<p>Bitcoin’s price can move 5% or more in a day. If your poker bankroll is in BTC, you can lose money while you are winning at the tables. Suprem Poker’s cashier uses <a href="/usdt-poker">USDT</a>, a stablecoin that follows the US dollar, so your bankroll keeps its value.</p>'],
+   ['An example','<p>Say you deposit Bitcoin worth $500 and finish the session exactly even. If BTC fell 8% in the meantime, your bankroll is now worth about $460 – a $40 loss you never played for. With USDT, the same session ends at $500.</p>'],
+   ['Three ways to turn BTC into USDT','<ol><li><b>A crypto exchange</b> – sell BTC for USDT, then withdraw the USDT on <b>TRC20</b> to the cashier address.</li><li><b>Swap inside your wallet</b> – many wallet apps can swap BTC to USDT on Tron directly.</li><li><b>An instant swap service</b> – send BTC, receive USDT TRC20 at the address you give.</li></ol><p>Whichever you use, the USDT must arrive on the <b>Tron (TRC20)</b> network. Walkthrough: <a href="/crypto-poker-deposits-withdrawals">deposits and withdrawals</a>.</p>'],
+   ['Playing Texas Hold’em with Bitcoin','<p>Once your USDT is credited, choose a <a href="/texas-holdem-real-money">real money Texas Hold’em</a> or <a href="/omaha-poker-real-money">Omaha</a> table, from €0.01/€0.02 blinds up to high stakes. When you cash out you receive USDT, which you can swap back to BTC whenever you like.</p>'],
+   ['Is Bitcoin poker anonymous?','<p>Not fully. You still need a poker account, and every blockchain transfer is public on the chain. What crypto does avoid is sharing your bank card details with the poker room.</p>']],
+  faq:[['Can I deposit Bitcoin directly?','The cashier accepts USDT on the Tron network (TRC20). Swap your Bitcoin to USDT first, then deposit it.'],
+   ['Why not keep my poker bankroll in Bitcoin?','Its price moves a lot; a stablecoin like USDT keeps your bankroll stable while you play.'],
+   ['Can I get my winnings back in Bitcoin?','Withdrawals are paid in USDT (TRC20). You can swap the USDT back to Bitcoin on an exchange or in your wallet.']],
+  related:['crypto-poker','usdt-poker','ethereum-poker','crypto-poker-deposits-withdrawals']},
 
  {slug:'real-money-poker-app',title:'Real Money Poker App – Play on iPhone & Android, No Download | Suprem Poker',
   description:'A real money poker app without the app store: play Texas Hold’em and Omaha for real money on iPhone and Android, install to your home screen in seconds.',
@@ -348,6 +373,31 @@ export const GUIDES=[
    ['Sending from your own wallet','<p>Wallet apps on Tron need a little <b>TRX</b> for network fees. Keep a few TRX in the wallet next to your USDT.</p>']],
   faq:[['Which network should I choose for USDT?','Tron (TRC20).'],['Do I need TRX?','If you send from your own Tron wallet, yes – a small amount of TRX pays the network fee. Exchanges usually handle the fee for you.']],
   related:['usdt-poker','crypto-poker-deposits-withdrawals','crypto-poker','bitcoin-poker']},
+
+ {slug:'ethereum-poker',title:'Ethereum Poker – Play Online Poker with ETH (via USDT) | Suprem Poker',
+  description:'Ethereum poker: how to use ETH to play online poker for real money, swap Ethereum to USDT on the Tron network, avoid ERC20 mistakes and withdraw your winnings.',
+  h1:'Ethereum poker',intro:'Holding Ethereum and want to play poker with it? At Suprem Poker you swap ETH to USDT, send it on the Tron network and play real money Texas Hold’em and Omaha – here is how, step by step.',
+  sections:[
+   ['How Ethereum poker works here','<p>The Suprem Poker cashier works with <a href="/usdt-poker">USDT on Tron (TRC20)</a>. ETH is not credited directly, so you convert it first. The benefit: your bankroll stays stable in dollars instead of moving with the ETH price while you play.</p>'],
+   ['From ETH to the poker table','<ol><li>Swap ETH to <b>USDT</b> on an exchange or in your wallet.</li><li>Withdraw or send the USDT on the <b>Tron (TRC20)</b> network – not on Ethereum (ERC20).</li><li>In the cashier, send the exact amount shown to the TRC20 address shown.</li><li>Your balance is credited automatically once the transfer is final.</li></ol>'],
+   ['The ERC20 mistake to avoid','<p>USDT also exists on Ethereum as an ERC20 token. If you send ERC20 USDT to a TRC20 address, it does not arrive and may be lost. Always pick <b>TRC20</b> in the network menu before you confirm.</p>'],
+   ['Fees','<p>Sending USDT on Tron usually costs much less than sending tokens on Ethereum, which is one reason many crypto poker players prefer TRC20.</p>'],
+   ['Cashing out','<p>Withdrawals are paid in USDT (TRC20) to your own address after review. You can swap the USDT back to ETH whenever you like.</p>']],
+  faq:[['Can I deposit ETH directly at Suprem Poker?','No. Swap your Ethereum to USDT and send it on the Tron network (TRC20).'],
+   ['Can I send USDT ERC20?','No. Only USDT on the Tron network (TRC20) is credited.']],
+  related:['crypto-poker','usdt-poker','bitcoin-poker','how-to-buy-usdt-for-poker']},
+
+ {slug:'blockchain-poker',title:'Blockchain Poker – How Crypto Poker Uses the Blockchain | Suprem Poker',
+  description:'Blockchain poker explained: what the blockchain does at a crypto poker site, how on-chain deposits are checked, how cards are shuffled and what to look for.',
+  h1:'Blockchain poker',intro:'“Blockchain poker” is often used for any poker site that takes crypto. Here is what the blockchain really does at a crypto poker room like Suprem Poker – and what it does not.',
+  sections:[
+   ['What runs on the blockchain','<p>The <b>money</b>. Deposits and withdrawals are USDT transfers on the Tron blockchain, and every transfer has a public transaction ID that anyone can look up. Suprem Poker checks each deposit on the blockchain itself – fake tokens, “flash USDT” and failed transfers are never credited, and no transfer can be counted twice.</p>'],
+   ['What runs on the poker server','<p>The <b>game</b>. Cards, bets and pots are handled by the poker server in real time, because a blockchain is far too slow for a hand that takes seconds. The deck is shuffled with the Fisher–Yates algorithm and a cryptographic random number generator, with a fresh deck every hand – see <a href="/fair-play">fair play</a>.</p>'],
+   ['Why it matters to players','<ul><li><b>Fast payouts</b> straight to your wallet.</li><li><b>Proof of payment</b>: every withdrawal has a transaction ID.</li><li><b>No bank card</b> details shared with the poker room.</li></ul>'],
+   ['Getting started','<p>Get USDT on the Tron network (<a href="/how-to-buy-usdt-for-poker">how to buy USDT</a>), create your account and follow the <a href="/crypto-poker-deposits-withdrawals">deposit steps</a>.</p>']],
+  faq:[['Is Suprem Poker a blockchain poker site?','Payments run on the Tron blockchain in USDT; the games run in real time on the poker server with a cryptographic shuffle.'],
+   ['Can I check my deposit on the blockchain?','Yes. Every USDT transfer has a transaction ID you can look up on a Tron block explorer.']],
+  related:['crypto-poker','usdt-poker','fair-play','is-online-poker-fair']},
 ];
 
 // The guides' index: one page that links to every guide (good for readers and for search engines).
@@ -355,7 +405,111 @@ GUIDES.push({slug:'poker-guides',title:'Poker Guides – Rules, Hand Rankings, O
  description:'Every Suprem Poker guide in one place: Texas Hold’em and Omaha rules, hand rankings, odds and outs, pot odds, positions, bluffing and bankroll management.',
  h1:'Poker guides',intro:'Everything you need to learn poker and play better, from your very first hand to the math behind every call.',
  sections:[['All guides','<ul class="guideList">'+GUIDES.map(g=>'<li><a href="/'+g.slug+'"><b>'+esc(g.h1)+'</b></a> – '+esc(g.description)+'</li>').join('')+'</ul>']],faq:[],related:[]});
-const bySlug=new Map(GUIDES.map(g=>[g.slug,g]));
+// Trust pages: who we are, fair play, responsible gaming, the cashier and how to reach us.
+const RG_HELP='<ul><li><a href="https://www.gamblingtherapy.org/" rel="nofollow noopener">Gambling Therapy</a> – free, confidential online support in many languages, worldwide.</li><li><a href="https://www.gamblersanonymous.org/" rel="nofollow noopener">Gamblers Anonymous</a> – meetings and peer support around the world.</li><li><a href="https://www.gamcare.org.uk/" rel="nofollow noopener">GamCare</a> – advice and support (UK).</li><li><a href="https://www.ncpgambling.org/" rel="nofollow noopener">National Council on Problem Gambling</a> – help line 1-800-GAMBLER (USA).</li></ul>';
+export const INFO=[
+ {slug:'about-us',schema:'AboutPage',title:'About Suprem Poker – Real Money & Crypto Poker Room Online',
+  description:'Who we are and how Suprem Poker works: real money Texas Hold’em and Omaha in your browser, crypto deposits in USDT, reviewed withdrawals and a fair, provable shuffle.',
+  h1:'About Suprem Poker',intro:'Suprem Poker is an online poker room for real money, built for players who want fast games, fast crypto payments and a clean table on any device.',
+  sections:[
+   ['What we offer','<ul><li><b>No Limit Texas Hold’em</b> and <b>Pot Limit Omaha</b> cash games.</li><li>Tables for 2, 4, 5, 6 or 9 players.</li><li>Stakes from €0.01/€0.02 up to €100/€200.</li><li>Play in the browser on phone, tablet or computer – no download.</li></ul>'],
+   ['Crypto payments','<p>Deposits and withdrawals are made in <b>USDT</b>. A deposit is credited automatically once the transfer is final on the network; withdrawals are reviewed and then paid to your own wallet. Read more in <a href="/deposits-and-withdrawals">deposits and withdrawals</a>.</p>'],
+   ['Fair cards','<p>Every hand is dealt from a fresh deck shuffled with the Fisher–Yates algorithm and a cryptographic random number generator. See <a href="/fair-play">fair play</a>.</p>'],
+   ['Adults only','<p>Suprem Poker is for players aged 18 and over. We want poker to stay fun: read our <a href="/responsible-gaming">responsible gaming</a> page.</p>']],
+  faq:[['Is Suprem Poker real money poker?','Yes. You deposit USDT, play cash games against other players and withdraw your balance to your own crypto wallet.'],
+   ['Do I need to download an app?','No. Suprem Poker runs in the browser on phones, tablets and computers, and you can add it to your home screen.']],
+  related:['fair-play','deposits-and-withdrawals','responsible-gaming','contact']},
+ {slug:'fair-play',schema:'WebPage',title:'Fair Play at Suprem Poker – Shuffle, Card Security and Table Rules',
+  description:'How Suprem Poker keeps games fair: a cryptographic shuffle for every hand, hole cards only you can see, automatic table rules and checked withdrawals.',
+  h1:'Fair play',intro:'A poker room is only worth playing if the deal is fair. This is how cards are dealt and how the table rules work at Suprem Poker.',
+  sections:[
+   ['The shuffle','<p>A new deck is shuffled for every hand with the <b>Fisher–Yates</b> algorithm driven by a <b>cryptographic random number generator</b>, so every order of the 52 cards is equally likely. Nobody can choose or predict the next card. More in <a href="/is-online-poker-fair">is online poker fair?</a></p>'],
+   ['Your cards are private','<p>Your hole cards are sent only to your device. Other players and spectators cannot see them unless they are shown at the showdown.</p>'],
+   ['The same rules for everyone','<p>Turn timers, the time bank, all-ins, side pots and split pots are handled by the server, exactly the same way for every player at the table.</p>'],
+   ['One account, one session','<p>An account can be signed in on one device at a time: signing in somewhere else closes the old session.</p>'],
+   ['Checked withdrawals','<p>Withdrawals are reviewed, with a risk check, before they are paid, to protect player balances.</p>']],
+  faq:[['How are the cards shuffled at Suprem Poker?','With the Fisher–Yates shuffle and a cryptographic random number generator, with a fresh deck for every hand.'],
+   ['Can anyone see my hole cards?','No. Your hole cards are sent only to you and are shown to others only if they are revealed at the showdown.']],
+  related:['is-online-poker-fair','about-us','poker-etiquette','deposits-and-withdrawals']},
+ {slug:'responsible-gaming',schema:'WebPage',noCta:true,title:'Responsible Gaming – Play Poker Safely | Suprem Poker',
+  description:'Responsible gaming at Suprem Poker: 18+ only, simple rules to keep poker fun, warning signs of problem gambling and free organisations that can help you.',
+  h1:'Responsible gaming',intro:'Poker should be entertainment. These simple habits help you keep it that way, and if it stops being fun, help is available.',
+  sections:[
+   ['18+ only','<p>You must be at least 18 years old, and of legal age where you live, to play at Suprem Poker.</p>'],
+   ['Keep it fun','<ul><li>Decide your budget before you play, and only use money you can afford to lose.</li><li>Never chase losses.</li><li>Set a time limit and take regular breaks.</li><li>Don’t play when you are upset, tired or have been drinking.</li><li>Keep a <a href="/poker-bankroll-management">bankroll</a> separate from money for bills and savings.</li></ul>'],
+   ['Warning signs','<ul><li>Playing longer or with more money than you planned.</li><li>Borrowing money or selling things to play.</li><li>Hiding how much you play from family or friends.</li><li>Feeling restless or irritable when you try to stop.</li></ul>'],
+   ['Taking a break or closing your account','<p>If you want to take a break or close your account, <a href="/contact">contact us</a> and we will help.</p>'],
+   ['Where to get help',RG_HELP]],
+  faq:[['How do I close my Suprem Poker account?','Contact us through the channels on our contact page and ask for your account to be closed.'],
+   ['Where can I get help with problem gambling?','Free, confidential help is available from organisations such as Gambling Therapy, Gamblers Anonymous, GamCare and the National Council on Problem Gambling.']],
+  related:['poker-bankroll-management','about-us','contact','fair-play']},
+ {slug:'deposits-and-withdrawals',schema:'WebPage',title:'Deposits and Withdrawals – Crypto Cashier (USDT) | Suprem Poker',
+  description:'How the Suprem Poker cashier works: deposit USDT on the Tron network (TRC20), automatic credit once the transfer is final, and reviewed withdrawals to your wallet.',
+  h1:'Deposits and withdrawals',intro:'Suprem Poker uses crypto for fast payments. Here is exactly how money gets in and out of your account.',
+  sections:[
+   ['Deposits','<ol><li>Open the cashier and choose <b>Deposit</b>.</li><li>Copy your deposit address – it is for <b>USDT on the Tron network (TRC20)</b> only.</li><li>Send USDT from your wallet or exchange.</li><li>Your balance is credited automatically once the transfer is final on the network.</li></ol><p><b>Important:</b> send only USDT on TRC20. Other coins or networks cannot be credited. New to crypto? Read <a href="/how-to-buy-usdt-for-poker">how to buy USDT</a>.</p>'],
+   ['Withdrawals','<ol><li>Open the cashier and choose <b>Withdraw</b>.</li><li>Enter the amount and your own TRC20 USDT address.</li><li>The request is reviewed, with a risk check, and then paid to your wallet.</li></ol><p>Double-check the address: crypto transfers cannot be reversed.</p>'],
+   ['Minimums and limits','<p>The minimum deposit, the minimum withdrawal and any daily limit are shown in the cashier before you confirm.</p>'],
+   ['Why crypto','<p>No bank card is needed, deposits arrive fast and fees on the Tron network are low. Compare options in <a href="/crypto-vs-card-poker-deposits">crypto vs card deposits</a>.</p>']],
+  faq:[['Which crypto can I deposit at Suprem Poker?','USDT on the Tron network (TRC20). Other coins or networks cannot be credited.'],
+   ['How are withdrawals paid?','In USDT to the TRC20 address you enter, after the request has been reviewed.']],
+  related:['crypto-poker-deposits-withdrawals','how-to-buy-usdt-for-poker','usdt-poker','about-us']},
+ {slug:'contact',schema:'ContactPage',title:'Contact Suprem Poker – Support and Questions',
+  description:'How to contact Suprem Poker: questions about your account, deposits and withdrawals, taking a break or closing your account, and partnerships with the poker room.',
+  h1:'Contact us',intro:'Questions about your account, the cashier or the games? Get in touch and we will help.',
+  sections:[
+   ['How to reach us','<p>Send us a message on Instagram: <a href="https://www.instagram.com/suprempoker/" rel="noopener">@suprempoker</a>.</p>'],
+   ['Help us help you','<ul><li>Your username (never your password).</li><li>For payments: the date, the amount and the transaction ID.</li><li>A short description or a screenshot of the problem.</li></ul><p>We will never ask for your password.</p>'],
+   ['Before you write','<p>Many answers are already here: <a href="/deposits-and-withdrawals">deposits and withdrawals</a>, <a href="/fair-play">fair play</a>, <a href="/responsible-gaming">responsible gaming</a> and our <a href="/poker-guides">poker guides</a>.</p>']],
+  faq:[['Will Suprem Poker ever ask for my password?','No. Never share your password with anyone, including people who say they are from support.']],
+  related:['about-us','deposits-and-withdrawals','responsible-gaming','fair-play']}];
+// Pages in other languages (hreflang pairs with the English page given in en).
+export const LANG=[
+ {slug:'de/poker-mobil-spielen',lang:'de',en:'mobile-poker',title:'Poker mobil spielen – Texas Hold’em auf Handy & Tablet | Suprem Poker',
+  description:'Poker mobil spielen ohne Download: Texas Hold’em und Omaha im Browser auf Handy und Tablet, mit Echtgeld-Tischen und Krypto-Einzahlung in USDT.',
+  h1:'Poker mobil spielen',intro:'Bei Suprem Poker spielst du Poker direkt im Browser deines Handys oder Tablets – ohne App-Store und ohne Download. Der Tisch ist für Touchscreens gebaut, vom kleinen Handy bis zum großen Tablet.',
+  sections:[
+   ['Für das Handy gebaut','<ul><li>Große Karten und Knöpfe, die du mit einem Daumen erreichst.</li><li>Ein Einsatz-Regler und schnelle Einsatzgrößen.</li><li>Hoch- und Querformat.</li></ul>'],
+   ['Poker auf dem Tablet','<p>Auf dem iPad oder einem Android-Tablet nutzt der Tisch den größeren Bildschirm: größere Karten, mehr Platz für die Bedienung und ein klarer Blick auf jeden Platz, auch an 9er-Tischen.</p>'],
+   ['Wie eine App auf dem Startbildschirm','<p><b>iPhone und iPad:</b> Seite in Safari öffnen, auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. <b>Android:</b> in Chrome das Menü öffnen, dann „Zum Startbildschirm hinzufügen“. Danach öffnet sich Suprem Poker im Vollbild wie eine App.</p>'],
+   ['Spiele und Einsätze','<ul><li><b>No Limit Texas Hold’em</b> und <b>Pot Limit Omaha</b> als Cash Games.</li><li>Tische für 2, 4, 5, 6 oder 9 Spieler.</li><li>Blinds ab €0,01/€0,02.</li></ul>'],
+   ['Einzahlen mit Krypto','<p>Die Kasse arbeitet mit <b>USDT im Tron-Netzwerk (TRC20)</b>. Eine Einzahlung wird automatisch gutgeschrieben, sobald die Überweisung auf der Blockchain endgültig ist. Mehr dazu unter <a href="/de/krypto-poker">Krypto-Poker</a>.</p>'],
+   ['Tipps für mobiles Poker','<ul><li>Nutze WLAN oder eine stabile Verbindung – der Zug-Timer läuft weiter.</li><li>Spare die Zeitbank für große Entscheidungen.</li><li>Auf kleinen Bildschirmen sind 6er- oder Heads-up-Tische am übersichtlichsten.</li></ul>']],
+  faq:[['Brauche ich eine App, um mobil Poker zu spielen?','Nein. Suprem Poker läuft im Browser des Handys, und du kannst es wie eine App auf den Startbildschirm legen.'],
+   ['Kann ich auf dem Tablet Poker spielen?','Ja, auf dem iPad und auf Android-Tablets im Browser.'],
+   ['Kann ich mobil um Echtgeld spielen?','Ja. Konto, Kasse und Echtgeld-Tische sind auf Handy und Tablet dieselben.']],
+  related:['de/krypto-poker']},
+ {slug:'de/krypto-poker',lang:'de',en:'crypto-poker',title:'Krypto-Poker – Online Poker mit USDT, Bitcoin & Krypto | Suprem Poker',
+  description:'Krypto-Poker erklärt: Konto mit USDT (TRC20) aufladen, Texas Hold’em und Omaha um Echtgeld spielen und Gewinne auf die eigene Wallet auszahlen.',
+  h1:'Krypto-Poker',intro:'Beim Krypto-Poker zahlst du mit Kryptowährung statt mit Bankkarte ein und aus. Bei Suprem Poker arbeitet die Kasse mit USDT, dem meistgenutzten Stablecoin – Bitcoin, Ethereum und andere Coins tauschst du vorher einfach in USDT.',
+  sections:[
+   ['Warum USDT statt Bitcoin','<p>USDT ist ein <b>Stablecoin</b> und folgt dem US-Dollar. Deine Bankroll schwankt also nicht mit dem Kryptomarkt, während du spielst. Im Tron-Netzwerk (TRC20) sind Überweisungen schnell und die Gebühren niedrig.</p>'],
+   ['Einzahlen in 4 Schritten','<ol><li>In der Kasse den Betrag in USDT wählen.</li><li>Du erhältst die TRC20-Adresse und einen genauen Betrag (mit ein paar Cent, die die Überweisung deiner Anfrage zuordnen).</li><li>Genau diesen Betrag in USDT im <b>Tron-Netzwerk (TRC20)</b> senden.</li><li>Sobald die Überweisung endgültig ist, wird dein Guthaben automatisch gutgeschrieben.</li></ol>'],
+   ['Auszahlen','<p>Gib den Betrag und deine eigene USDT-TRC20-Adresse (beginnt mit „T“) an. Der Betrag wird reserviert, geprüft und dann in USDT an deine Adresse gezahlt.</p>'],
+   ['Bitcoin, Ethereum und andere Coins','<p>Tausche BTC, ETH oder andere Coins an einer Börse oder in deiner Wallet in <b>USDT</b> und sende sie im <b>TRC20</b>-Netzwerk. USDT in anderen Netzwerken (ERC20, BEP20) wird nicht gutgeschrieben.</p>'],
+   ['Sicherheit','<ul><li>Nur echte USDT werden gutgeschrieben – gefälschte Token und „Flash-USDT“ nie.</li><li>Jede Einzahlung wird direkt auf der Blockchain geprüft.</li><li>Jede Karte kommt aus einem neu gemischten Deck mit kryptografischem Zufallsgenerator.</li></ul>'],
+   ['Verantwortungsvoll spielen','<p>Nur ab 18 Jahren. Spiele nur mit Geld, dessen Verlust du dir leisten kannst, und informiere dich über die Regeln in deinem Land.</p>']],
+  faq:[['Was ist Krypto-Poker?','Online-Poker, bei dem Ein- und Auszahlungen mit Kryptowährung erfolgen. Bei Suprem Poker mit USDT im Tron-Netzwerk (TRC20).'],
+   ['Kann ich Bitcoin einzahlen?','Die Kasse nimmt USDT (TRC20). Tausche Bitcoin vorher in USDT.'],
+   ['Wie schnell kommt eine Einzahlung an?','Automatisch, sobald die Überweisung auf der Tron-Blockchain endgültig ist – meist innerhalb weniger Minuten.']],
+  related:['de/poker-mobil-spielen']},
+ {slug:'ru/kripto-poker',lang:'ru',en:'crypto-poker',title:'Крипто покер – покер на USDT, биткоин и криптовалюту | Suprem Poker',
+  description:'Крипто покер онлайн: пополнение в USDT (TRC20), Техасский холдем и Омаха на реальные деньги, вывод выигрыша на свой криптокошелёк. Как это работает.',
+  h1:'Крипто покер',intro:'Крипто покер — это онлайн-покер, где пополнение и вывод идут в криптовалюте, а не через банковскую карту. В Suprem Poker касса работает с USDT — самым популярным стейблкоином. Биткоин, Эфир и другие монеты сначала обмениваются на USDT.',
+  sections:[
+   ['Почему USDT, а не биткоин','<p>USDT — <b>стейблкоин</b>, привязанный к доллару США. Ваш банкролл не меняется вместе с курсом криптовалют, пока вы играете. В сети Tron (TRC20) переводы быстрые, а комиссии низкие.</p>'],
+   ['Пополнение за 4 шага','<ol><li>В кассе выберите сумму в USDT.</li><li>Вы получите адрес TRC20 и точную сумму (с несколькими центами, по которым перевод привязывается к вашей заявке).</li><li>Отправьте ровно эту сумму USDT в сети <b>Tron (TRC20)</b>.</li><li>Как только перевод станет окончательным в блокчейне, баланс пополнится автоматически.</li></ol>'],
+   ['Вывод средств','<p>Укажите сумму и свой адрес USDT TRC20 (начинается с «T»). Сумма резервируется, проверяется и затем выплачивается в USDT на ваш адрес.</p>'],
+   ['Биткоин, Эфир и другие монеты','<p>Обменяйте BTC, ETH или другие монеты на <b>USDT</b> на бирже или в кошельке и отправьте их в сети <b>TRC20</b>. USDT в других сетях (ERC20, BEP20) не зачисляется.</p>'],
+   ['Игры и ставки','<ul><li><b>Безлимитный Техасский холдем</b> и <b>Пот-лимит Омаха</b>.</li><li>Столы на 2, 4, 5, 6 или 9 игроков.</li><li>Блайнды от €0,01/€0,02.</li><li>Игра в браузере на телефоне, планшете и компьютере, без скачивания.</li></ul>'],
+   ['Безопасность','<ul><li>Зачисляются только настоящие USDT — поддельные токены и «flash USDT» никогда.</li><li>Каждое пополнение проверяется прямо в блокчейне.</li><li>Колода перемешивается заново в каждой раздаче с криптографическим генератором случайных чисел.</li></ul>'],
+   ['Ответственная игра','<p>Только для лиц старше 18 лет. Играйте только на те деньги, потерю которых можете себе позволить, и проверьте правила в своей стране.</p>']],
+  faq:[['Что такое крипто покер?','Онлайн-покер, где пополнение и вывод идут в криптовалюте. В Suprem Poker — в USDT в сети Tron (TRC20).'],
+   ['Можно ли пополнить биткоином?','Касса принимает USDT (TRC20). Сначала обменяйте биткоин на USDT.'],
+   ['Как быстро зачисляется депозит?','Автоматически, как только перевод станет окончательным в блокчейне Tron, обычно за несколько минут.']],
+  related:[]}];
+const ALL=[...GUIDES,...INFO,...LANG];
+const bySlug=new Map(ALL.map(g=>[g.slug,g]));
 
 const CSS=`:root{color-scheme:dark;--bg:#050806;--card:#0d1512;--line:#1d2b25;--text:#e8f2ec;--muted:#9fb3a9;--accent:#53f5b1}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#12382a 0,#050806 55%) no-repeat,var(--bg);color:var(--text);font:17px/1.7 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -365,31 +519,37 @@ nav.crumbs{font-size:14px;color:var(--muted);margin:6px 0 4px}nav.crumbs a{color
 .intro{font-size:19px;color:#cfe0d7}section,.faq,.related{border-top:1px solid var(--line)}dt{font-weight:800;margin-top:10px}dd{margin:0 0 6px;color:#cfe0d7}ol.ranks li{margin:6px 0}
 .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:28px 0}.faq details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}.faq summary{font-weight:700;cursor:pointer}
 .related ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:0;list-style:none}.related li a{display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--text);font-weight:700}
-footer{color:var(--muted);font-size:14px;padding-top:30px;padding-bottom:40px;border-top:1px solid var(--line);margin-top:40px}footer nav a{margin-right:14px}.age{display:inline-block;border:2px solid var(--muted);border-radius:50%;width:34px;height:34px;line-height:30px;text-align:center;font-weight:800;margin-right:8px}`;
+footer{color:var(--muted);font-size:14px;padding-top:30px;padding-bottom:40px;border-top:1px solid var(--line);margin-top:40px}footer nav a{margin-right:14px}table{width:100%;border-collapse:collapse;margin:12px 0;font-size:15px}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:var(--card)}.age{display:inline-block;border:2px solid var(--muted);border-radius:50%;width:34px;height:34px;line-height:30px;text-align:center;font-weight:800;margin-right:8px}`;
 
-const T={en:{home:'Home',guides:'Guides',play:'Play now',cta:'Ready for the table?',ctaText:'Create your free account and take a seat at a Texas Hold’em or Omaha table in seconds.',faq:'Frequently asked questions',related:'Read next',resp:'Suprem Poker is a private platform played with virtual credit, for adults over 18 only. Play responsibly.',updated:'Updated'}};
+const T={en:{home:'Home',guides:'Guides',play:'Play now',cta:'Ready for the table?',ctaText:'Create your free account and take a seat at a Texas Hold’em or Omaha table in seconds.',faq:'Frequently asked questions',related:'Read next',resp:'Suprem Poker is a real money poker room for adults over 18 only. Only play with money you can afford to lose. Play responsibly.',updated:'Updated',guidesAll:'All poker guides'},
+ de:{home:'Startseite',guides:'Ratgeber',play:'Jetzt spielen',cta:'Bereit für den Tisch?',ctaText:'Erstelle dein kostenloses Konto und setz dich in Sekunden an einen Texas-Hold’em- oder Omaha-Tisch.',faq:'Häufige Fragen',related:'Weiterlesen',resp:'Suprem Poker ist ein Echtgeld-Pokerraum nur für Erwachsene ab 18 Jahren. Spiele nur mit Geld, dessen Verlust du dir leisten kannst. Spiele verantwortungsvoll.',updated:'Aktualisiert',guidesAll:'Alle Poker-Ratgeber (Englisch)'},
+ ru:{home:'Главная',guides:'Гайды',play:'Играть',cta:'Готовы сесть за стол?',ctaText:'Создайте бесплатный аккаунт и сядьте за стол Техасского холдема или Омахи за несколько секунд.',faq:'Частые вопросы',related:'Читайте также',resp:'Suprem Poker — покер-рум на реальные деньги только для лиц старше 18 лет. Играйте только на те деньги, потерю которых можете себе позволить. Играйте ответственно.',updated:'Обновлено',guidesAll:'Все гайды по покеру (англ.)'}};
+const LOCALE={en:'en_US',de:'de_DE',ru:'ru_RU'};
+// hreflang: an English page and its translations point at each other; x-default is the English page.
+function alternates(g){const en=g.lang&&g.lang!=='en'?bySlug.get(g.en):g;if(!en)return [];const set=[['en',en.slug],...LANG.filter(x=>x.en===en.slug).map(x=>[x.lang,x.slug])];
+ return set.length>1?[...set,['x-default',en.slug]]:[];}
 
-export function guideHtml(g){const t=T.en,url=SITE+'/'+g.slug;
- const ld=[{'@context':'https://schema.org','@type':'Article',headline:g.h1,description:g.description,inLanguage:'en',dateModified:UPDATED,mainEntityOfPage:url,image:SITE+'/home-table.webp',author:{'@type':'Organization',name:'Suprem Poker',url:SITE},publisher:{'@type':'Organization',name:'Suprem Poker',url:SITE,sameAs:['https://www.instagram.com/suprempoker/'],logo:{'@type':'ImageObject',url:SITE+'/icon-512.png'}}},
+export function guideHtml(g){const lang=g.lang||'en',t=T[lang],url=SITE+'/'+g.slug,alt=alternates(g);
+ const ld=[{'@context':'https://schema.org','@type':g.schema||'Article',headline:g.h1,description:g.description,inLanguage:lang,dateModified:UPDATED,mainEntityOfPage:url,image:SITE+'/home-table.webp',author:{'@type':'Organization',name:'Suprem Poker',url:SITE},publisher:{'@type':'Organization',name:'Suprem Poker',url:SITE,sameAs:['https://www.instagram.com/suprempoker/'],logo:{'@type':'ImageObject',url:SITE+'/icon-512.png'}}},
   {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:t.home,item:SITE+'/'},{'@type':'ListItem',position:2,name:g.h1,item:url}]},
   ...(g.faq?.length?[{'@context':'https://schema.org','@type':'FAQPage',mainEntity:g.faq.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))}]:[])];
  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(g.title)}</title><meta name="description" content="${esc(g.description)}"><link rel="canonical" href="${url}">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(g.title)}</title><meta name="description" content="${esc(g.description)}"><link rel="canonical" href="${url}">${alt.map(([l,s])=>`<link rel="alternate" hreflang="${l}" href="${SITE}/${s}">`).join('')}
 <meta name="robots" content="index,follow,max-image-preview:large"><meta name="theme-color" content="#050806"><link rel="icon" type="image/png" href="/icon.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
-<meta property="og:type" content="article"><meta property="og:site_name" content="Suprem Poker"><meta property="og:title" content="${esc(g.title)}"><meta property="og:description" content="${esc(g.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/home-table.webp"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article"><meta property="og:site_name" content="Suprem Poker"><meta property="og:title" content="${esc(g.title)}"><meta property="og:description" content="${esc(g.description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${SITE}/home-table.webp"><meta property="og:locale" content="${LOCALE[lang]}"><meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g,'\\u003c')}</script><style>${CSS}</style></head>
 <body><header><a href="/" aria-label="Suprem Poker"><img src="/logo.webp" alt="Suprem Poker" width="1000" height="235"></a><a class="cta" href="/">${t.play}</a></header>
 <main><nav class="crumbs" aria-label="Breadcrumb"><a href="/">${t.home}</a> › ${esc(g.h1)}</nav><article><h1>${esc(g.h1)}</h1><p class="intro">${esc(g.intro)}</p>
 ${g.sections.map(([h,html])=>`<section><h2>${esc(h)}</h2>${html}</section>`).join('\n')}
-<div class="box"><h2 style="margin-top:0">${t.cta}</h2><p>${t.ctaText}</p><a class="cta" href="/">${t.play}</a></div>
+${g.noCta?'':`<div class="box"><h2 style="margin-top:0">${t.cta}</h2><p>${t.ctaText}</p><a class="cta" href="/">${t.play}</a></div>`}
 ${g.faq?.length?`<div class="faq"><h2>${t.faq}</h2>${g.faq.map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`:''}
 ${g.related?.length?`<nav class="related" aria-label="${t.related}"><h2>${t.related}</h2><ul>${g.related.map(s=>bySlug.get(s)).filter(Boolean).map(r=>`<li><a href="/${r.slug}">${esc(r.h1)}</a></li>`).join('')}</ul></nav>`:''}
 <p style="color:var(--muted);font-size:14px">${t.updated}: ${UPDATED}</p></article></main>
-<footer><p><span class="age">18+</span>${t.resp}</p><nav aria-label="${t.guides}">${GUIDES.map(x=>`<a href="/${x.slug}">${esc(x.h1)}</a>`).join('')}</nav><p>© 2026 Suprem Poker</p></footer></body></html>`;}
+<footer><p><span class="age">18+</span>${t.resp}</p><nav aria-label="${t.guides}">${(lang==='en'?GUIDES:[...LANG.filter(x=>x.lang===lang),{slug:'poker-guides',h1:t.guidesAll}]).map(x=>`<a href="/${x.slug}">${esc(x.h1)}</a>`).join('')}</nav><nav aria-label="Suprem Poker"><p>${INFO.map(x=>`<a href="/${x.slug}">${esc(x.h1)}</a>`).join('')}</p></nav><p>© 2026 Suprem Poker</p></footer></body></html>`;}
 
 export const robotsTxt=host=>/^cenb\./i.test(String(host||''))?'User-agent: *\nDisallow: /\n':`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /cenb\n\nSitemap: ${SITE}/sitemap.xml\n`;
-export function sitemapXml(){const urls=[{loc:SITE+'/',pr:'1.0'},...GUIDES.map(g=>({loc:SITE+'/'+g.slug,pr:g.slug==='play-poker-online'?'0.9':'0.8'}))];
+export function sitemapXml(){const urls=[{loc:SITE+'/',pr:'1.0'},...ALL.map(g=>({loc:SITE+'/'+g.slug,pr:g.slug==='play-poker-online'?'0.9':'0.8'}))];
  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.map(u=>`<url><loc>${u.loc}</loc><lastmod>${UPDATED}</lastmod><changefreq>weekly</changefreq><priority>${u.pr}</priority></url>`).join('\n')+'\n</urlset>\n';}
 
 // What the server sends for a path: a guide, robots.txt or sitemap.xml (null: not an SEO path).
@@ -397,4 +557,11 @@ export function seoResponse(host,pathname){
  if(pathname==='/robots.txt')return {type:'text/plain; charset=utf-8',body:robotsTxt(host)};
  if(/^cenb\./i.test(String(host||'')))return null;
  if(pathname==='/sitemap.xml')return {type:'application/xml; charset=utf-8',body:sitemapXml()};
+ if(pathname==='/'+INDEXNOW_KEY+'.txt')return {type:'text/plain; charset=utf-8',body:INDEXNOW_KEY};
  const g=bySlug.get(pathname.replace(/^\/|\/$/g,''));return g?{type:'text/html; charset=utf-8',body:guideHtml(g)}:null;}
+
+// IndexNow: every public URL, and a fingerprint of all page contents, so the server tells
+// search engines about the pages only when something changed since the last time it did.
+export const indexNowUrls=()=>[SITE+'/',...ALL.map(g=>SITE+'/'+g.slug)];
+export const seoFingerprint=()=>createHash('sha256').update(sitemapXml()+ALL.map(guideHtml).join('')).digest('hex').slice(0,32);
+export const indexNowBody=()=>({host:new URL(SITE).host,key:INDEXNOW_KEY,keyLocation:SITE+'/'+INDEXNOW_KEY+'.txt',urlList:indexNowUrls()});

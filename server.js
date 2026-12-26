@@ -1,7 +1,7 @@
 import {STAFF,rakeReport,revenueReport,pct,isUnder} from './rake.js';
 import {createBots,workerDecider} from './bots.js';
 import {createCenb,cenbDocument} from './cenb.js';
-import {seoResponse} from './seo.js';
+import {seoResponse,seoFingerprint,indexNowBody} from './seo.js';
 import {createPayments} from './payments.js';
 import {createCenter,period,dayStart} from './center.js';
 import {openStore} from './store.js';
@@ -434,6 +434,7 @@ export const server=http.createServer(async(req,res)=>{for(const [k,v] of Object
 // One address for search engines: www.suprempoker.com moves for good to suprempoker.com (pages only; the API keeps working).
 if(/^www\./i.test(String(req.headers.host||''))&&(req.method==='GET'||req.method==='HEAD')){res.writeHead(301,{location:'https://'+String(req.headers.host).replace(/^www\./i,'').replace(/:\d+$/,'')+url.pathname+url.search,'cache-control':'public, max-age=86400'});res.end();return;}
 if(/^cenb\./i.test(String(req.headers.host||'')))res.setHeader('x-robots-tag','noindex, nofollow');
+if(!indexNowTried&&String(req.headers.host||'').toLowerCase()==='suprempoker.com')pingIndexNow();
 {const seo=(req.method==='GET'||req.method==='HEAD')&&seoResponse(req.headers.host,url.pathname);if(seo){let out=Buffer.from(seo.body);const h={'content-type':seo.type,'cache-control':'public, max-age=3600','vary':'Accept-Encoding'};
  if(out.length>1024&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){out=zlib.gzipSync(out,{level:9});h['content-encoding']='gzip';}
  res.writeHead(200,{...h,'content-length':out.length});res.end(req.method==='HEAD'?undefined:out);return;}}
@@ -444,6 +445,12 @@ let f=path.resolve(ROOT,'public',name);if(!f.startsWith(path.resolve(ROOT,'publi
  if(name.endsWith('index.html'))contents=String(contents).replace(/(\/[\w./-]+\.(?:css|js))\?v=[\w.-]+/g,(m,file)=>{try{return file+'?v='+Math.round(fs.statSync(path.join(ROOT,'public',file)).mtimeMs).toString(36);}catch{return m;}});
  sendStatic(req,res,f,name,contents,url);}catch(err){const status=err.status||(err.code==='ENOENT'?404:500);if(res.headersSent){res.end();if(status===500)noteError('request',err);return;}res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify({error:status===500?'Server error':err.message}));if(status===500)noteError('request',err);}});
 server.on('error',err=>{console.error('[Suprem Poker] server cannot start:',err.message);process.exit(1);});
+// IndexNow: on the live domain, once per start, tell Bing and the other IndexNow engines about the public pages,
+// only if they changed since the last successful ping (the fingerprint is kept in the saved state).
+let indexNowTried=false;
+function pingIndexNow(){indexNowTried=true;const fp=seoFingerprint();if(db.indexNowFp===fp)return;
+ fetch('https://api.indexnow.org/indexnow',{method:'POST',headers:{'content-type':'application/json; charset=utf-8'},body:JSON.stringify(indexNowBody()),signal:AbortSignal.timeout(15000)})
+  .then(r=>{console.log('IndexNow',r.status);if(r.status===200||r.status===202){db.indexNowFp=fp;save();}}).catch(e=>console.log('IndexNow failed',e.message));}
 server.listen(PORT,()=>console.log(`Suprem Poker http://localhost:${PORT}`));
 // Set after everything started, so a failed start still stops the process.
 process.on('uncaughtException',err=>noteError('unexpected',err));process.on('unhandledRejection',err=>noteError('unexpected',err));
