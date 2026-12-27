@@ -896,3 +896,18 @@ test('table bonus reset clears totals, preserves settings and cannot discard res
  db.botBonusPending=[];assert.equal(reset().spent,0);assert.equal(reset().remaining,0);
  assert.equal(db.ledger.filter(x=>x.type==='BOT_TABLE_TEST_RESET').length,3);
 });
+
+test('a playing bot that the table marked away or timed out comes back by itself; a seat-only bot stays out',()=>{
+ const {center,engine,t,manager}=world({random:()=>0});
+ const ids=['AwayOne','AwayTwo'].map(name=>{const {id}=manager.route('/api/bots/create',{name,budget:300,tableId:'1',buyin:100,buyinBB:50,stopLoss:300,waitForPlayers:'true',botClash:'off'},center);manager.route('/api/bots/status',{id,enabled:true},center);manager.tick();return id;});
+ const seats=ids.map(id=>t.seats.find(s=>s?.userId===id));assert.ok(seats.every(Boolean),'both bots are seated');
+ // The table marks them away, as after a slow decision or a busy server.
+ for(const s of seats){s.lastSeen=Date.now()-60000;}engine.tickTable(t);
+ seats[1].timedOut=true;
+ for(const s of seats){s.sittingOut=true;s.autoSitOut=true;s.sitOutSince=Date.now();}
+ manager.tick();
+ assert.deepEqual(seats.map(s=>s.sittingOut),[false,false],'both bots are back in the game');
+ // A bot set to "seat only" keeps sitting out.
+ manager.route('/api/bots/live',{id:ids[0],mode:'seat'},center);manager.tick();assert.equal(seats[0].sittingOut,true);
+ manager.tick();assert.equal(seats[0].sittingOut,true,'seat-only bot stays out');
+});

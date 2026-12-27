@@ -655,7 +655,10 @@ const shouldLeave=(t,b,s)=>b.bot.pinned===t.id?!!(t.waitlist?.length||t.waitOffe
   for(const [p,limit,name] of PERIODS)if(g[limit]>0&&r[p]<=-g[limit])for(const b of bots())if(b.bot.enabled)stop(b,`House ${name} limit reached`,seatOf(b));
   for(const t of runtime.values())if(t.seats.some(Boolean))observe(t);
   for(const b of bots()){
-   let at=seatOf(b);if(at){at.s.lastSeen=now;if(!seatedSince.has(at.s))seatedSince.set(at.s,now);}
+   let at=seatOf(b);if(at){at.s.lastSeen=now;if(!seatedSince.has(at.s))seatedSince.set(at.s,now);
+    // A playing bot that the table marked away (a slow decision or a busy server) is back at once:
+    // nothing else brings a bot back, it would sit out until it is cashed out.
+    if(b.bot.enabled&&b.bot.mode!=='seat'&&at.s.sittingOut&&(at.s.autoSitOut||at.s.timedOut)&&!at.s.leaveAfterHand)engine.sitOut(at.t,b,false);}
    if(b.bot.addChips&&at&&(!LIVE.includes(at.t.phase)||!at.s.inHand))chipsToTable(b,at);
    // A seat kept by hand is given up once the bot is no longer at that table.
    if(!at&&b.bot.pinned){delete b.bot.pinned;save();}
